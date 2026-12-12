@@ -177,6 +177,8 @@
 
   <ItemGroup>
     <BootstrapScopes Include="$(DataDir)\scopes\*.json" />
+    <!-- 大修 mod 的独立词条目录（data/mods/<mod>/*.json），部署时保持同样的子目录结构 -->
+    <BootstrapMods Include="$(DataDir)\mods\**\*.json" />
   </ItemGroup>
 
   <!-- 显式部署：把仓库里的数据文件全量推送到插件目录。
@@ -193,7 +195,25 @@
     </ItemGroup>
     <Copy SourceFiles="@(DeployFiles)" DestinationFolder="$(PluginDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(BootstrapScopes)" DestinationFolder="$(PluginDir)\scopes" SkipUnchangedFiles="true" />
-    <Message Importance="high" Text="[DEPLOY] 数据文件已同步到 $(PluginDir)" />
+
+    <!-- 大修 mod 目录：保留相对结构（%(RecursiveDir)），否则两级不同 mod 的同名
+         general.json 会在 plugins 根目录互相覆盖。 -->
+    <Copy SourceFiles="@(BootstrapMods)"
+          DestinationFiles="@(BootstrapMods->'$(PluginDir)\mods\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+
+    <!-- ★ DeployData 只复制不删除 ⇒ 词表文件被移除/搬家后会留下「影子副本」，
+         以后改那些条目会出现「改了没生效」。这里显式清理两类已知的陈旧产物：
+         ① scopes/bs.json —— 已整体迁入 mods/boscali/
+         ② plugins 根的 translation.json 之外的旧分类文件由 ResyncStale 兜底 -->
+    <ItemGroup>
+      <StaleFiles Include="$(PluginDir)\scopes\bs.json" />
+    </ItemGroup>
+    <Delete Files="@(StaleFiles)" ContinueOnError="true" />
+    <Message Importance="high" Text="[DEPLOY] 数据文件已同步到 $(PluginDir)"
+             Condition="'@(StaleFiles)' == ''" />
+    <Message Importance="high" Text="[DEPLOY] 数据文件已同步，并清理陈旧文件：@(StaleFiles)"
+             Condition="'@(StaleFiles)' != ''" />
   </Target>
 
 </Project>

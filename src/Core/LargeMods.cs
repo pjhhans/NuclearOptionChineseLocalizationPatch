@@ -41,6 +41,16 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>该 mod 的专用词表文件（<c>data/scopes/</c> 下的文件名）。</summary>
         internal readonly string DataFile;
 
+        /// <summary>
+        /// 该 mod 的专用词条目录名（<c>data/mods/&lt;这个&gt;/*.json</c>）。
+        ///
+        /// <para><b>为什么需要目录而不是单个文件。</b>《按作用域分文件》只能隔离带
+        /// <c>BS:</c> 前缀的词条；而 BS 那批「反编译穷举」进来的七千多条是**裸键**，
+        /// 没有前缀、直接参与全局匹配 —— 关掉 mod 汉化也关不掉。
+        /// 按目录分 + 整目录按开关跳过，才真的能把它们卸载掉。</para>
+        /// </summary>
+        internal readonly string ModDirectory;
+
         /// <summary>mod 自建航电控制台的节点名前缀（<c>"AvConsole "</c>），无则 null。</summary>
         internal readonly string ConsoleNodePrefix;
 
@@ -85,7 +95,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         internal bool Active { get { return Enabled && Installed; } }
 
         internal LargeMod(
-            string id, string displayName, string scopePrefix, string rootNamePrefix, string dataFile,
+            string id, string displayName, string scopePrefix, string rootNamePrefix,
+            string dataFile, string modDirectory,
             string consoleNodePrefix, string hudWordNodeName, string hudScope,
             string eventLogRootName, string eventLogScope,
             string pluginGuid, string assemblyHint)
@@ -95,6 +106,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             ScopePrefix = scopePrefix;
             RootNamePrefix = rootNamePrefix;
             DataFile = dataFile;
+            ModDirectory = modDirectory;
             ConsoleNodePrefix = consoleNodePrefix;
             HudWordNodeName = hudWordNodeName;
             HudScope = hudScope;
@@ -108,10 +120,26 @@ namespace NuclearOptionChineseLocalizationPatch.Core
     /// <summary>
     /// 大型 mod 注册表。**新增一个大修 mod 只要在这里加一条**，其余代码不需要改。
     ///
-    /// <para>约定：一个大修 mod 独占一个 <c>data/scopes/&lt;DataFile&gt;</c>，
-    /// 且它所有的作用域键都以 <see cref="LargeMod.ScopePrefix"/> 开头
-    /// （这样 <c>tools/_table_layout.py</c> 的 <c>category_of_scope</c> 会把它们
-    /// 全部装进同一个文件，「数据分离」与「逻辑分离」才是同一条边界）。</para>
+    /// <para><b>数据布局（2026-12-12 起）：一个大修 mod 独占一个目录。</b></para>
+    /// <code>
+    /// data/
+    ///   translation.json   原版 + 小 mod（小 mod 不拆）
+    ///   templates.json     原版模板
+    ///   fragments.json     原版片段
+    ///   scopes/*.json      原版作用域词条
+    ///   mods/
+    ///     boscali/         ← 大修 mod 各自一个文件夹
+    ///       general.json   普通词条（含裸键）
+    ///       scopes.json    作用域词条（BS: 前缀）
+    /// </code>
+    ///
+    /// <para><b>为什么必须按 mod 分文件夹。</b>此前 BS 的词条有两种形态：带 <c>BS:</c> 前缀的
+    /// 进了 <c>scopes/bs.json</c>（可分离），而 2026-10 那次「反编译穷举」一次性加进来的
+    /// **七千多条裸键**没有前缀、直接躺在 <c>translation.json</c> 里 —— 于是「关掉 BS 汉化」
+    /// 根本关不掉，那批词条仍然参与全局匹配。按目录分 + 整目录按开关跳过，才真的能卸载。</para>
+    ///
+    /// <para><b>小 mod 不拆。</b>Aryx / Eroge / PB-22 等体积小、更新少，它们的词条常与本体文本
+    /// 交织（同一机型名多处出现）。拆分收益有限而维护成本高，统一留在原版词表。</para>
     /// </summary>
     internal static class LargeMods
     {
@@ -122,6 +150,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             scopePrefix: "BS:",
             rootNamePrefix: "Boscali",
             dataFile: "bs.json",
+            modDirectory: "boscali",
             consoleNodePrefix: "AvConsole ",
             hudWordNodeName: "Word",
             hudScope: "BS:HUD",
@@ -219,6 +248,55 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                     return All[i].Active;
             }
             return true;
+        }
+
+        /// <summary>
+        /// <c>data/mods/&lt;目录&gt;</c> 这个目录是否该被载入（目录名 = 该 mod 的 <see cref="LargeMod.DataFile"/> 去掉 <c>.json</c>）。
+        ///
+        /// <para>未安装 / 用户关掉的大修 mod ⇒ 它的整个目录**跳过不读**。
+        /// 这是「关掉就真的关掉」在数据侧的唯一有效做法：加载器是按键前缀分流的，
+        /// 只把键搬进别的文件、不改这里，运行时一分钱都省不下来，界面上该翻的还会照翻。</para>
+        /// </summary>
+        internal static bool ShouldLoadModDirectory(string directoryName)
+        {
+            if (string.IsNullOrEmpty(directoryName)) return false;
+            LargeMod mod = ByDirectory(directoryName);
+            return mod == null || mod.Active;   // 未登记的子目录照读（向后兼容）
+        }
+
+        /// <summary>
+        /// 目录名 → 大修 mod。<c>data/mods/</c> 下未登记的目录返回 null
+        /// （照读，行为等同「不属于任何已登记 mod」）。
+        /// </summary>
+        internal static LargeMod ByDirectory(string directoryName)
+        {
+            if (string.IsNullOrEmpty(directoryName)) return null;
+            for (int i = 0; i < All.Length; i++)
+            {
+                string dir = DirectoryNameOf(All[i]);
+                if (string.Equals(dir, directoryName, StringComparison.OrdinalIgnoreCase)) return All[i];
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 该 mod 的词条目录名（<c>data/mods/</c> 下的子目录名）。
+        ///
+        /// <para>由 <see cref="LargeMod.DataFile"/> 派生（<c>"bs.json"</c> → <c>"boscali"</c>
+        /// 这种对应关系写死在这里会失去意义，所以取 <c>DataFile</c> 的文件名主干：
+        /// 历史值是 <c>bs.json</c>，主干 <c>bs</c>。为了可读性，注册表里另行给出目录名。</para>
+        /// </summary>
+        private static string DirectoryNameOf(LargeMod mod)
+        {
+            return mod != null ? mod.ModDirectory : null;
+        }
+
+        /// <summary>该 mod 的词条目录（绝对路径）；未登记或未启用时为 null。</summary>
+        internal static string DirectoryOf(string dataRoot, LargeMod mod)
+        {
+            if (string.IsNullOrEmpty(dataRoot) || mod == null || string.IsNullOrEmpty(mod.ModDirectory))
+                return null;
+            return System.IO.Path.Combine(dataRoot, "mods", mod.ModDirectory);
         }
 
         /// <summary>

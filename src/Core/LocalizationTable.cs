@@ -229,6 +229,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             Ingest(templates);
             Ingest(fragments);
             LoadScopeFiles(Path.Combine(dataDir, "scopes"));
+            // 大修 mod 的独立目录（data/mods/<目录>/*.json）。按开关整目录跳过 ——
+            // 这是「关掉就真的关掉」的唯一有效位置：键前缀分流不看文件归属，
+            // 只搬文件不改这里，运行时一分钱都省不下来。
+            LoadModDirectories(Path.Combine(dataDir, "mods"));
             LoadForceScopes(Path.Combine(dataDir, "force_scopes.json"));
 
             _prefixFragments.Sort((a, b) => b.Key.Length.CompareTo(a.Key.Length));
@@ -249,6 +253,40 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             Dictionary<string, string> dict = JsonFile.Read<Dictionary<string, string>>(path);
             if (dict == null && failure == null) failure = Path.GetFileName(path);
             return dict;
+        }
+
+        /// <summary>
+        /// 载入 <c>data/mods/</c> 下各大修 mod 的独立目录。
+        ///
+        /// <para><b>为什么要按目录而不是按作用域分。</b>按作用域分（沿用 <c>scopes/</c>）
+        /// 只能隔离**带前缀**的词条；而 BS 那批 2026-10 反编译穷举进来的 7533 条是**裸键**，
+        /// 没有前缀、直接参与全局匹配 —— 关掉 mod 汉化也关不掉它们。
+        /// 按目录分 + 整目录按开关跳过，才能做到「关掉 = 词条真的不在表里」。</para>
+        ///
+        /// <para><b>目录内文件按名排序读</b>，文件名不限；未登记的子目录一律照读
+        /// （向后兼容，也方便临时塞文件）。单个文件解析失败只跳过它自己，
+        /// 不中止整次载入 —— 一个 mod 的数据坏了不该连原版词表都载不进来。</para>
+        /// </summary>
+        private void LoadModDirectories(string modsDir)
+        {
+            if (!Directory.Exists(modsDir)) return;
+
+            string[] dirs = Directory.GetDirectories(modsDir);
+            Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string dir in dirs)
+            {
+                if (!LargeMods.ShouldLoadModDirectory(Path.GetFileName(dir))) continue;
+
+                string[] files = Directory.GetFiles(dir, "*.json", SearchOption.AllDirectories);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                foreach (string file in files)
+                {
+                    Dictionary<string, string> raw = JsonFile.Read<Dictionary<string, string>>(file);
+                    if (raw == null) continue;
+                    Ingest(raw);
+                }
+            }
         }
 
         /// <summary>

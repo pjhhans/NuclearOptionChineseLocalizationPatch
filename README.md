@@ -12,7 +12,7 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | ---------------- | ------------------------------------------------------------ |
 | **适配游戏版本** | 0.34.6                                                       |
 | **当前插件版本** | v2.1.0                                                       |
-| **词表规模**     | 15275 条（普通 14754 / 整段模板 301 / 拼接片段 220）         |
+| **词表规模**     | 15275 条（普通 14754 / 整段模板 301 / 拼接片段 220）；其中 **8169 条属于 Boscali Summer，默认不载入**，关掉时实载 7047 条 |
 | **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**17 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
@@ -107,7 +107,7 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 
 - 修的是**运行时几何 / 状态**，不修改任何游戏资产文件；
 - 只作用于机库挂架的下拉列表、基地武器信息卡，不波及设置页、涂装等其它界面；
-- 配置项 `UI.WidenWeaponDropdown`、`UI.FixWeaponInfoCard`、`UI.FixContributePanel`（默认均为 `true`），见「配置」。
+- 配置项 `UI.WidenWeaponDropdown`、`UI.FixWeaponInfoCard`（默认均为 `true`），见「配置」。
 
 ---
 
@@ -201,7 +201,7 @@ mod 更新后原文若有改动，个别条目可能静默失效（表现为某�
 
 **Boscali Summer 的汉化默认关闭，需手动开启。** 配置节 `[LargeMods]` 里的 `boscali` 项，或在游戏里按 `F11` →「大修 mod」区实时切换（切换后自动重载词表，立即生效）。
 
-关掉（默认）时：它的词条不再生效、专用词表文件**整个不载入**（词表从 15275 降到 14556 条）、屏幕上已有的该 mod 中文还原成英文。
+关掉（默认）时：它的词条不再生效、`data/mods/boscali/` **整个目录不载入**（词表从 15275 降到 **7047** 条）、屏幕上已有的该 mod 中文还原成英文。
 
 > 为什么默认关：这类大修 mod 的汉化完成度还低 —— **字体错位**（自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）与**语义误译**（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。与其默认开着让你撞见错位与错译，不如交给你看过实际效果再决定。
 
@@ -261,7 +261,6 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 | General     | `ReloadDataHotkey`      | 空       | 不打开窗口、直接热重载词表的热键。留空表示只用窗口按钮                               |
 | UI          | `WidenWeaponDropdown`   | `true`  | 挂架武器下拉列表宽度自适应 + 滚动条方向修复（见「界面修整」）                          |
 | UI          | `FixWeaponInfoCard`     | `true`  | 基地武器信息卡几何稳定：切换武器时参数不漂移（见「界面修整」）                           |
-| UI          | `FixContributePanel`    | `true`  | 捐款面板选中车队后总价值 / 剩余资金随之刷新（见「界面修整」）                          |
 | Diagnostics | `VerboseLogging`        | `false` | 调试级日志。翻译在渲染路径上被高频调用，仅排障时开                                 |
 | Diagnostics | `LogMisses`             | `false` | 把未翻译文本累积到 `missing.json` / `untranslated.json`。**默认关**，见下 |
 | Diagnostics | `ScopeProbe`            | `false` | 作用域探针：记录「本该属于某个大修 mod、却没拿到它的作用域前缀」的文本与完整父链。仅排查 mod 隔离问题用 |
@@ -303,8 +302,11 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   ├─ mission.json                           任务目标
 │   ├─ hud.json                               座舱读数
 │   ├─ editor.json                            编辑器与多人
-│   ├─ bs.json                                第三方 mod（BS: 前缀）
 │   └─ misc.json                              未归类兜底
+├─ mods/                                       大修 mod 的独立词条目录（按开关整体跳过）
+│   └─ boscali/                              Boscali Summer
+│       ├─ general.json                       普通词条（7533 条）
+│       └─ scopes.json                        作用域词条（BS: 前缀，636 条）
 ├─ exclusions.json                             不翻译 / 保持英文名单
 ├─ force_scopes.json                           强制作用域名单
 ├─ font.ttf                                    中文字体
@@ -312,10 +314,11 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 └─ untranslated.json                           ← 同上
 ```
 
-> 插件目录是**扁平**的：词表直接放在根下。
+> 插件目录是**扁平**的：原版词表直接放在根下；大修 mod 的词条在 `mods/<mod>/` 里独立存放，
+> 便于按 mod 整体启用/停用。
 >
-> 词表为什么拆成多个文件、以及为什么按**语义域**拆作用域，见  
-> [`docs/ARCHITECTURE.md` §2.1](docs/ARCHITECTURE.md)。
+> 词表为什么拆成多个文件、为什么按**语义域**拆作用域、以及大修 mod 为什么按**目录**分，
+> 见 [`docs/ARCHITECTURE.md` §2.1](docs/ARCHITECTURE.md)。
 
 ### 仓库结构
 
@@ -344,7 +347,6 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   │   ├─ WeaponInfoCardStabilizer.cs       信息卡几何稳定 + 描述滚动视图
 │   │   ├─ PylonDropdownPatches.cs           挂架下拉框
 │   │   ├─ PylonDropdownPopupPatches.cs      下拉弹层加宽与滚轮装配
-│   │   ├─ ContributePanelPatches.cs         捐款面板金额随选择刷新
 │   │   ├─ DropdownWheelDriver.cs            弹层滚轮驱动组件
 │   │   ├─ DropdownGeom.cs                   下拉弹层几何工具
 │   │   ├─ RectGeom.cs                       矩形几何工具 + RectPin 快照
@@ -447,21 +449,20 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 | 文件             | 条数 | 收录内容                                     |
 | ---------------- | ----:| -------------------------------------------- |
 | `ui.json`      | 778 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
-| `bs.json`      | 636 | 第三方 mod（Boscali Summer）：`BS:Text` 268 / `BS:HUD` 189 / `BS:EvtLog` 85 / 其余 25 个作用域 |
 | `units.json`   | 133 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
 | `hud.json`     | 96 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
 | `world.json`   | 88 | 地图战报：基地与地图标签、击杀战报、HQ 播报                  |
 | `misc.json`    | 69 | **未归类兜底**（见下）                            |
 | `editor.json`  | 39 | 编辑器与多人：任务/涂装编辑器、房间列表、输入设置                |
 | `mission.json` | 33 | 任务目标：任务标题、目标、简报、升级态势                     |
-| 合计             | 1872 | 另有裸键 12882 条不落作用域表（`translation.json`） |
+| 合计             | 1236 | 另有裸键 5349 条不落作用域表（`translation.json`）；大修 mod 的 8169 条在 `mods/boscali/` |
 
 > `misc.json` 是代码里的兜底分类（`FALLBACK_CATEGORY`）：某个作用域没进
 > `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **34 个**未归类作用域
 > （`Ares` / `Chatter` / `Operations` / `BoscaliSummer` 等，多是 mod 自己的日志与提示）。
 > 它们能翻、但归置不整齐；补一个映射就会自动搬进对应文件。
 
-**为什么绝大多数词条（12882 条，约 87%）没有作用域？** 这是刻意的设计决策：
+**为什么大多数词条没有作用域（`translation.json` 里 5349 条裸键）？** 这是刻意的设计决策：
 
 1. **裸键是全局兜底，一条顶多条。** 裸键对一切控件生效——"CONFIRM" 这类串无论出现在  
    哪个界面含义都一样，登记一条就覆盖所有出现位置；

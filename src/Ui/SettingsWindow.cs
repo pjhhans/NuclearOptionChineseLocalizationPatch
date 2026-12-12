@@ -123,19 +123,77 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             RefreshSnapshot();
 
             GUILayout.BeginVertical();
+
+            // ── 页签 ──
+            // 「大修 mod」曾经混在「调节」区里，和其它诊断开关挤在一起 ——
+            // 它其实是一类**功能开关**（决定要不要翻译某个第三方 mod），
+            // 与「调试日志」「性能探针」不是一回事，放一起会让人以为它也是排障用的。
+            // 现在单独成页，语义清楚：想开某个 mod 的汉化，就翻到这一页。
+            GUILayout.BeginHorizontal();
+            TabPage[] pages = TabPages;
+            for (int i = 0; i < pages.Length; i++)
+            {
+                bool active = _page == (int)pages[i];
+                if (GUILayout.Toggle(active, (active ? "● " : "") + TabTitle(pages[i]), "Button",
+                                     GUILayout.Height(24f)) && !active)
+                {
+                    _page = (int)pages[i];
+                }
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4);
+
             _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
 
-            DrawActions();
-            GUILayout.Space(6);
-            DrawStatus();
-            GUILayout.Space(6);
-            DrawTuning();
-            GUILayout.Space(6);
-            DrawDiagnostics();
+            switch ((TabPage)_page)
+            {
+                case TabPage.Mods:
+                    DrawLargeMods();
+                    break;
+
+                case TabPage.Diagnostics:
+                    DrawStatus();
+                    GUILayout.Space(6);
+                    DrawDiagnostics();
+                    break;
+
+                default:   // TabPage.Main
+                    DrawActions();
+                    GUILayout.Space(6);
+                    DrawTuning();
+                    break;
+            }
 
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
+        }
+
+        /// <summary>窗口页签。顺序即显示顺序。</summary>
+        private enum TabPage
+        {
+            /// <summary>操作与调节（翻译总开关、重载、扫描、诊断开关）。</summary>
+            Main = 0,
+            /// <summary>大修 mod 的汉化开关 —— 单独成页。</summary>
+            Mods = 1,
+            /// <summary>状态与最近命中 / 漏译。</summary>
+            Diagnostics = 2,
+        }
+
+        private static readonly TabPage[] TabPages =
+            { TabPage.Main, TabPage.Mods, TabPage.Diagnostics };
+
+        /// <summary>当前页签（用 int 存：IMGUI 的热重载会重置静态字段，用枚举也没有额外好处）。</summary>
+        private static int _page;
+
+        private static string TabTitle(TabPage page)
+        {
+            switch (page)
+            {
+                case TabPage.Mods: return "大修 mod";
+                case TabPage.Diagnostics: return "诊断";
+                default: return "操作";
+            }
         }
 
         // ------------------------------------------------------------------ 操作
@@ -278,7 +336,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             bool verbose = GUILayout.Toggle(Log.Verbose, " 输出调试级日志（写盘频繁，仅排障时开）");
             Log.Verbose = verbose;
 
-            DrawLargeMods();
+            // 大修 mod 的开关不在这里 —— 它在独立的「大修 mod」页签（见 DrawLargeMods）。
 
             // ---- 作用域探针（默认关）----
             // 用来查「某个大修 mod 的文本为什么没拿到它的作用域前缀」。
@@ -334,10 +392,18 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
         private static void DrawLargeMods()
         {
             Core.LargeMod[] mods = Core.LargeMods.All;
-            if (mods.Length == 0) return;
 
-            GUILayout.Label("── 大修 mod（默认关闭）──");
+            GUILayout.Label("── 大修 mod 汉化 ──");
             GUILayout.Label("　这些 mod 的汉化完成度还低：字体可能错位、个别语义可能有误。看过效果再决定是否开启。");
+            GUILayout.Label("　关闭时它的词表整个不载入（不占内存、不占启动时间），界面上的相关文本保持英文。");
+
+            if (mods.Length == 0)
+            {
+                GUILayout.Label("　（未登记任何大修 mod）");
+                return;
+            }
+
+            GUILayout.Space(4);
 
             for (int i = 0; i < mods.Length; i++)
             {
@@ -345,7 +411,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                 if (!mod.Installed)
                 {
                     // 没装就只给一行说明，不给 Toggle（点它也没有任何效果，徒增困惑）。
-                    // 但仍然占用固定的行数语义：这一行恒存在，状态文字随安装情况变。
+                    // 但这一行恒存在（不按状态增减控件），保证 Layout/Repaint 条数一致。
                     GUILayout.Label("　" + mod.DisplayName + "：未安装（无需设置）");
                     continue;
                 }
@@ -356,7 +422,15 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                     mod.Enabled = on;
                     ApplyLargeModToggle(mod);
                 }
+
+                // 状态行：明确说出「现在载入了多少条」，让用户知道关掉到底省了什么。
+                GUILayout.Label(mod.Enabled
+                    ? "　　✓ 已开启（该 mod 的词条已载入，词表共 " + LocalizationPlugin.TableEntryCount + " 条）"
+                    : "　　○ 已关闭（词表共 " + LocalizationPlugin.TableEntryCount + " 条；开启后会增加它那部分）");
             }
+
+            GUILayout.Space(6);
+            GUILayout.Label("切换后自动重载词表，立即生效，不需要重启游戏。");
         }
 
         /// <summary>

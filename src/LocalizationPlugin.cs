@@ -68,7 +68,6 @@ namespace NuclearOptionChineseLocalizationPatch
             Localizer.SetCacheLimit(Settings.TranslationCacheLimit.Value);
             UiMods.PylonDropdownPatches.Enabled = Settings.WidenWeaponDropdown.Value;
             UiMods.WeaponInfoCardPatches.Enabled = Settings.FixWeaponInfoCard.Value;
-            UiMods.ContributePanelPatches.Enabled = Settings.FixContributePanel.Value;
 
             RuntimeStatus.DataDir = PluginPaths.BaseDir;
             // 兜底扫描默认关闭（0）：补丁路径已覆盖绝大多数文本，周期性全内存枚举
@@ -166,6 +165,14 @@ namespace NuclearOptionChineseLocalizationPatch
 
         /// <summary>热重载入口，供逐帧宿主的（可选）直接热键调用。</summary>
         internal static void ReloadFromDisk() => ReloadData(initial: false);
+
+        /// <summary>
+        /// 当前词表的条目总数（0 表示尚未载入）。供 F11 窗口显示「关掉 mod 到底省了多少」。
+        /// </summary>
+        internal static int TableEntryCount
+        {
+            get { return Table != null ? Table.TotalEntryCount : 0; }
+        }
 
         /// <summary>清空翻译缓存与防回写跟踪状态。</summary>
         internal static void ClearCaches()
