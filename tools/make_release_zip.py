@@ -69,6 +69,7 @@ RUNTIME_FILES = [
 ]
 
 SCOPES_DIR = REPO / "data" / "scopes"
+MODS_DIR = REPO / "data" / "mods"
 
 # 绝不允许出现在发布包里的名字/后缀
 FORBIDDEN_NAMES = {"missing.json", "untranslated.json"}
@@ -137,6 +138,12 @@ def collect(source):
             entries.append((name, plugin_dir / name))
         for p in sorted((plugin_dir / "scopes").glob("*.json")):
             entries.append(("scopes/" + p.name, p))
+        # 大修 mod 的独立词条目录：必须整目录带上，否则装上后 mod 词条全丢
+        mods_dir = plugin_dir / "mods"
+        if mods_dir.is_dir():
+            for sub in sorted(x for x in mods_dir.iterdir() if x.is_dir()):
+                for p in sorted(sub.glob("*.json")):
+                    entries.append(("mods/" + sub.name + "/" + p.name, p))
         return entries
 
     for name, path in RUNTIME_FILES:
@@ -145,6 +152,12 @@ def collect(source):
         fail("scopes 目录不存在：%s" % SCOPES_DIR)
     for p in sorted(SCOPES_DIR.glob("*.json")):
         entries.append(("scopes/" + p.name, p))
+
+    # 大修 mod 的独立词条目录（data/mods/<mod>/*.json）
+    if MODS_DIR.is_dir():
+        for sub in sorted(x for x in MODS_DIR.iterdir() if x.is_dir()):
+            for p in sorted(sub.glob("*.json")):
+                entries.append(("mods/" + sub.name + "/" + p.name, p))
     return entries
 
 
