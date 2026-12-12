@@ -65,8 +65,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>运行期是否检测到该插件。由 <c>LocalizationPlugin</c> 在启动时填充。</summary>
         internal bool Installed;
 
-        /// <summary>用户开关（配置项）。默认开。</summary>
-        internal bool Enabled = true;
+        /// <summary>
+        /// 用户开关（配置项）。<b>默认关闭</b> —— 大修 mod 的汉化完成度还低
+        /// （字体错位 / 语义误译），由用户在 F11 里按需打开。
+        ///
+        /// <para>这里的初始值是「配置尚未绑定」时的兜底；配置绑定后由
+        /// <c>ModSettings.ApplyLargeMods</c> 覆盖。两处都必须默认 false，
+        /// 否则早期路径（例如配置读取前就有人查询）会短暂地按「开」处理。</para>
+        /// </summary>
+        internal bool Enabled = false;
 
         /// <summary>
         /// 真正生效：装了 <b>且</b> 用户没关。
@@ -314,7 +321,27 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 if (sb.Length > 0) sb.Append("；");
                 sb.Append(m.DisplayName).Append('：');
                 if (!m.Installed) sb.Append("未检测到");
-                else sb.Append(m.Enabled ? "已启用" : "已关闭（不翻译）");
+                else sb.Append(m.Enabled ? "已开启" : "已关闭（默认，不翻译）");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 已安装但被关掉的大修 mod 名字（逗号分隔）；全都没关时返回空串。
+        /// 用于在启动日志里明确告诉用户「你装了它，但它的汉化默认是关的」——
+        /// 否则用户会以为「装了汉化却还是英文」是插件没生效。
+        /// </summary>
+        internal static string DisabledButInstalled()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < All.Length; i++)
+            {
+                LargeMod m = All[i];
+                if (m.Installed && !m.Enabled)
+                {
+                    if (sb.Length > 0) sb.Append('、');
+                    sb.Append(m.DisplayName);
+                }
             }
             return sb.ToString();
         }

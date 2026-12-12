@@ -153,6 +153,15 @@ namespace NuclearOptionChineseLocalizationPatch
                 (initial ? "" : "（热重载）"));
             Log.Info("大修 mod：" + Core.LargeMods.Describe()
                      + (Core.LargeMods.AnyActive ? "" : "（全部不生效 —— 与未装本插件的大修 mod 词条等价）"));
+
+            // 装了却没开，必须单独说一句：否则用户会以为「装了汉化，BS 界面还是英文」是插件坏了。
+            string disabled = Core.LargeMods.DisabledButInstalled();
+            if (disabled.Length > 0)
+            {
+                Log.Info("提示：检测到 " + disabled + "，但它的汉化**默认关闭**"
+                         + "（该 mod 的汉化完成度还低，存在字体错位与语义误译）。"
+                         + "需要时按 F11 →「大修 mod」区开启，或改配置 [LargeMods]。");
+            }
         }
 
         /// <summary>热重载入口，供逐帧宿主的（可选）直接热键调用。</summary>

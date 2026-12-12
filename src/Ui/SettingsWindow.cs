@@ -278,6 +278,8 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             bool verbose = GUILayout.Toggle(Log.Verbose, " 输出调试级日志（写盘频繁，仅排障时开）");
             Log.Verbose = verbose;
 
+            DrawLargeMods();
+
             // ---- 作用域探针（默认关）----
             // 用来查「某个大修 mod 的文本为什么没拿到它的作用域前缀」。
             // 与性能探针同样必须保持控件条数恒定，所以常驻一个 Toggle + 一个 Label。
@@ -308,6 +310,70 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                 PerfProbe.Reset();
                 Log.Info("性能探针统计已清零。");
             }
+        }
+
+        // ------------------------------------------------------------ 大修 mod
+
+        /// <summary>
+        /// 「大修 mod」开关区：每个已登记的大修 mod 一行 Toggle。
+        ///
+        /// <para><b>默认全部关闭。</b>这类 mod 的汉化完成度还低 —— 字体错位
+        /// （自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）、
+        /// 语义误译（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。
+        /// 所以交给用户自己看过效果再决定，而不是默认塞给他。</para>
+        ///
+        /// <para><b>切换立即生效</b>（不需要重启）：改的是注册表里的
+        /// <c>LargeMod.Enabled</c>，随后触发一次词表重载 —— 关闭时它的专用词表文件
+        /// 整个不载入，屏幕上已有的该 mod 中文也会随重载还原成英文。</para>
+        ///
+        /// <para><b>控件条数恒定。</b>每个 mod 固定一行 Toggle + 一行状态说明，
+        /// 不按开关状态增减控件 —— 否则 Layout / Repaint 两趟条数不一致，
+        /// Unity 会抛 <c>GUILayout: Mismatched LayoutGroup</c> 把窗口画坏
+        /// （与本文件其它区块同一个坑）。</para>
+        /// </summary>
+        private static void DrawLargeMods()
+        {
+            Core.LargeMod[] mods = Core.LargeMods.All;
+            if (mods.Length == 0) return;
+
+            GUILayout.Label("── 大修 mod（默认关闭）──");
+            GUILayout.Label("　这些 mod 的汉化完成度还低：字体可能错位、个别语义可能有误。看过效果再决定是否开启。");
+
+            for (int i = 0; i < mods.Length; i++)
+            {
+                Core.LargeMod mod = mods[i];
+                if (!mod.Installed)
+                {
+                    // 没装就只给一行说明，不给 Toggle（点它也没有任何效果，徒增困惑）。
+                    // 但仍然占用固定的行数语义：这一行恒存在，状态文字随安装情况变。
+                    GUILayout.Label("　" + mod.DisplayName + "：未安装（无需设置）");
+                    continue;
+                }
+
+                bool on = GUILayout.Toggle(mod.Enabled, " 翻译 " + mod.DisplayName);
+                if (on != mod.Enabled)
+                {
+                    mod.Enabled = on;
+                    ApplyLargeModToggle(mod);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 用户在窗口里切换大修 mod 开关后：写回配置项 + 重载词表（立即生效）。
+        ///
+        /// <para>重载是必需的：开关的真正作用点在**载入期**（关闭时专用词表文件不读），
+        /// 而不只是查询期的短路。只改标志不重载的话，关闭后那份词表仍驻留在内存里，
+        /// 且屏幕上已有的该 mod 中文不会还原。</para>
+        /// </summary>
+        private static void ApplyLargeModToggle(Core.LargeMod mod)
+        {
+            Configuration.ModSettings settings = LocalizationPlugin.Settings;
+            if (settings != null) settings.PersistLargeMod(mod);
+
+            Log.Info("大修 mod「" + mod.DisplayName + "」已" + (mod.Enabled ? "开启" : "关闭")
+                     + "，正在重载词表以立即生效。");
+            LocalizationPlugin.ReloadFromDisk();
         }
 
         // ------------------------------------------------------------------ 诊断

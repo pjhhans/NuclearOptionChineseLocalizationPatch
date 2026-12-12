@@ -96,6 +96,12 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         /// （见 <c>LargeMod.Active</c>）。关掉后：它的文本不再加作用域前缀、专用词表文件整个不载入、
         /// 已经显示的中文在下次重载词表后回到英文。</para>
         ///
+        /// <para><b>默认关闭（2026-12-12 用户裁决）。</b>大修 mod 的汉化完成度还低：
+        /// 字体错位（自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）、
+        /// 语义误译（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。
+        /// 与其默认开着让玩家撞见错位与错译，不如默认关、由用户在 F11 里按需打开。
+        /// 这同时也是「没装该 mod 的玩家完全不受影响」的自然结果。</para>
+        ///
         /// <para>这里遍历 <c>LargeMods.All</c> 而不是逐个手写，新增 mod 只要在注册表加一条。</para>
         /// </summary>
         private void BindLargeMods(ConfigFile config)
@@ -103,9 +109,11 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
             foreach (Core.LargeMod mod in Core.LargeMods.All)
             {
                 ConfigEntry<bool> entry = config.Bind(
-                    "LargeMods", mod.Id, true,
-                    "是否翻译 " + mod.DisplayName + "。"
-                    + "未检测到该 mod 时本项无效；关闭后它的词条不再生效（可省下它那份词表的载入与驻留开销）。");
+                    "LargeMods", mod.Id, false,
+                    "是否翻译 " + mod.DisplayName + "。**默认关闭** —— 该大修 mod 的汉化完成度还低"
+                    + "（存在字体错位、语义误译等问题），建议实际看过效果再决定是否长期开启。"
+                    + "未检测到该 mod 时本项无效；关闭时它的词表整个不载入（不占内存、不占启动时间）。"
+                    + "也可在游戏内按 F11 →「大修 mod」区实时切换。");
                 LargeModSwitches[mod.Id] = entry;
             }
         }
@@ -113,14 +121,36 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         /// <summary>
         /// 把配置里的开关值推给 <c>LargeMods</c> 注册表，并做一次「装没装」的检测。
         /// 启动时与热重载时各调一次。
+        ///
+        /// <para><b>取不到配置项时按「关」处理。</b>默认关闭是本轮的裁决（见
+        /// <see cref="BindLargeMods"/>），所以这里的兜底也必须与之一致 ——
+        /// 早期版本写的是 <c>|| true</c>，那会让「配置项缺失」等价于「开启」，
+        /// 与默认值相反。</para>
         /// </summary>
         internal void ApplyLargeMods()
         {
             foreach (Core.LargeMod mod in Core.LargeMods.All)
             {
                 ConfigEntry<bool> entry;
-                mod.Enabled = !LargeModSwitches.TryGetValue(mod.Id, out entry) || entry.Value;
+                mod.Enabled = LargeModSwitches.TryGetValue(mod.Id, out entry) && entry.Value;
                 mod.Installed = Core.LargeMods.DetectInstalled(mod);
+            }
+        }
+
+        /// <summary>
+        /// 把注册表里的某个开关<b>写回配置文件</b>（F11 窗口切换后调用）。
+        ///
+        /// <para>不写回的话，用户这次改的只活在内存里，重启游戏又按默认值（关）来 ——
+        /// 而他明明刚在窗口里打开过。配置项本身的 <c>Value</c> 写盘由 BepInEx 负责
+        /// （<c>ConfigFile.Save</c> 会随 <c>ConfigEntry</c> 的 setter 触发）。</para>
+        /// </summary>
+        internal void PersistLargeMod(Core.LargeMod mod)
+        {
+            if (mod == null) return;
+            ConfigEntry<bool> entry;
+            if (LargeModSwitches.TryGetValue(mod.Id, out entry) && entry.Value != mod.Enabled)
+            {
+                entry.Value = mod.Enabled;
             }
         }
     }
