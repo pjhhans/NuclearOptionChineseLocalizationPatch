@@ -36,7 +36,7 @@ sys.path.insert(0, HERE)
 
 from _table_layout import (  # noqa: E402
     FALLBACK_CATEGORY, KIND_FRAGMENT, KIND_PLAIN, KIND_TEMPLATE,
-    SCOPE_CATEGORY, kind_of, read_all, scope_of, table_files,
+    MOD_SCOPE_PREFIXES, SCOPE_CATEGORY, kind_of, read_all, scope_of, table_files,
 )
 
 DEFAULT_DATA = os.path.join(os.path.dirname(HERE), "data")
@@ -323,6 +323,73 @@ def check_scope_categories(table):
              % (len(unmapped), FALLBACK_CATEGORY, " / ".join(unmapped)))
 
 
+def check_mod_registry():
+    """工具链与插件的「大修 mod 注册表」是否一致。
+
+    ★ 这是唯一一处刻意的重复：Python（tools/_table_layout.py）与 C#（src/Core/LargeMods.cs）
+      各存一份「mod 目录名 / 作用域前缀」。两边分属不同运行时，没法共享常量 ——
+      但一旦漏改，症状极其隐蔽：
+        · C# 多一个 → 运行时按开关跳过某个目录，而工具链仍把它当原版，写回时搬错位置
+        · Python 多一个 → 工具把该 mod 的词条留在 mods/，而运行时根本不读，词条静默失效
+      所以这里把两边比对一次，不一致直接报错（不是提示）。
+    """
+    cs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "src", "Core", "LargeMods.cs")
+    if not os.path.isfile(cs_path):
+        note("找不到 src/Core/LargeMods.cs，跳过注册表一致性检查")
+        return
+
+    src = open(cs_path, encoding="utf-8").read()
+    # 每条注册形如 `new LargeMod( id: "...", scopePrefix: "...", modDirectory: "...", ... );`
+    #
+    # ★ 不能用 `new LargeMod\((.*?)\);` 这种非贪婪正则：参数值里本身就含 `)`
+    #   （`consoleNodePrefix: "AvConsole "` 不含，但 `assemblyHint: "BoscaliSummer")` 之前
+    #   还有别的括号形态），非贪婪会在第一个 `)` 处截断，导致整条匹配失败。
+    #   这里改成手工扫括号配平，稳而且不依赖参数顺序。
+    cs_pairs = {}
+    pos = 0
+    while True:
+        start = src.find("new LargeMod(", pos)
+        if start < 0:
+            break
+        i = src.index("(", start)
+        depth = 0
+        j = i
+        while j < len(src):
+            if src[j] == "(":
+                depth += 1
+            elif src[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        block = src[i:j]
+        pos = j + 1
+
+        m_dir = re.search(r'modDirectory:\s*"([^"]*)"', block)
+        m_pre = re.search(r'scopePrefix:\s*"([^"]*)"', block)
+        m_id = re.search(r'id:\s*"([^"]*)"', block)
+        if m_dir and m_id:
+            cs_pairs[m_dir.group(1)] = m_pre.group(1) if m_pre else ""
+
+    issues = []
+    for mod_dir, prefix in MOD_SCOPE_PREFIXES.items():
+        if mod_dir not in cs_pairs:
+            issues.append("Python 侧有 %r，C# 注册表里没有" % mod_dir)
+        elif cs_pairs[mod_dir] != prefix:
+            issues.append("%r 的作用域前缀不一致：Python %r / C# %r"
+                          % (mod_dir, prefix, cs_pairs[mod_dir]))
+    for mod_dir in cs_pairs:
+        if mod_dir not in MOD_SCOPE_PREFIXES:
+            issues.append("C# 侧有 %r，Python 的 MOD_SCOPE_PREFIXES 里没有" % mod_dir)
+
+    if issues:
+        for msg in issues:
+            fail("大修 mod 注册表不一致：" + msg)
+    else:
+        note("大修 mod 注册表：Python 与 C# 一致（%d 项）" % len(MOD_SCOPE_PREFIXES))
+
+
 PARAM_MARKER = "{#}"
 
 
@@ -556,6 +623,7 @@ def main():
     check_retired_terms(table)
     check_ship_names(table)
     check_scope_categories(table)
+    check_mod_registry()
     check_template_gate(table)
     check_wild_templates(table)
     check_hud_width(table)

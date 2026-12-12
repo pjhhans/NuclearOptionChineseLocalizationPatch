@@ -57,9 +57,26 @@ TEMPLATES_FILE = "templates.json"
 FRAGMENTS_FILE = "fragments.json"
 SCOPES_DIRNAME = "scopes"
 
+# 大修 mod 的独立词条目录（data/mods/<mod>/*.json）。
+#
+# ★ 与 scopes/ 的区别：scopes/ 按**语义域**分文件，只为组织与性能；mods/ 按**mod**
+#   分目录，是**功能边界** —— 运行时按开关整目录载入或整体跳过（见 Core/LargeMods.cs）。
+#   历史背景：BS 那批「反编译穷举」进来的七千多条是**裸键**，没有 BS: 前缀、
+#   直接躺在 translation.json 里，按作用域分文件根本抓不住它们，
+#   只有按目录分 + 整目录跳过才能做到「关掉 = 词条真的不在表里」。
+MODS_DIRNAME = "mods"
+
 # 与 C# 侧 ExclusionRules.StripScopePrefix 完全一致：`[` + 1~40 字符 + `]`。
 # 宽松一点会把正文里的方括号误当作用域，严格一点会让长作用域名漏掉。
 BS_SCOPE_PREFIX = "BS:"
+
+# 大修 mod 的作用域前缀 → 目录名。**与 C# 的 Core/LargeMods.cs 注册表一一对应**，
+# 增删一个大修 mod 时两边都要改（这是唯一一处刻意的重复：工具链与插件分属两个
+# 运行时，没法共享常量；check_data 会把两边的集合比对一次，漏改会报错）。
+MOD_SCOPE_PREFIXES = {
+    "boscali": BS_SCOPE_PREFIX,   # "BS:" —— Boscali Summer
+}
+
 SCOPE_RE = re.compile(r"^\[(?=[^\]]*[A-Za-z])[^\]]{2,40}\]")
 
 KIND_TEMPLATE = "template"
@@ -268,6 +285,50 @@ def home_file(key):
     return MAIN_FILE
 
 
+def mod_of_scope(scope):
+    """作用域 → 大修 mod 目录名；不属于任何大修 mod 时返回 None。
+
+    与 C# 侧 ``LargeMods.ForScope`` 同一条判据（前缀匹配），
+    两处必须同步改 —— 否则「写回时落在哪个文件」与「运行时读不读」会分叉。
+    """
+    if not scope:
+        return None
+    for mod_dir, prefix in MOD_SCOPE_PREFIXES.items():
+        if prefix and scope.startswith(prefix):
+            return mod_dir
+    return None
+
+
+def home_file_for(key, owner=None):
+    """在 :func:`home_file` 基础上叠加「大修 mod 归属」。
+
+    ``owner`` 是键所属的 mod 目录名（由 :func:`read_all` 记录）。
+    mod 词条一律留在它自己的目录里（``mods/<mod>/general.json`` 或 ``scopes.json``），
+    不会被 :func:`partition` 搬回原版文件 —— 那会把「关掉 mod 就整目录不载入」
+    这个功能边界重新打散。
+    """
+    if owner:
+        kind = kind_of(key)
+        # 模板与片段目前没有 mod 归属的实例；若将来出现，也留在该 mod 目录下。
+        if kind == KIND_TEMPLATE:
+            return "%s/%s/templates.json" % (MODS_DIRNAME, owner)
+        if kind == KIND_FRAGMENT:
+            return "%s/%s/fragments.json" % (MODS_DIRNAME, owner)
+        if scope_of(key) is not None:
+            return "%s/%s/scopes.json" % (MODS_DIRNAME, owner)
+        return "%s/%s/general.json" % (MODS_DIRNAME, owner)
+
+    # 无归属记录的键：若作用域本身属于某个大修 mod（例如新加的 BS: 键），
+    # 也按作用域归到那个 mod 目录，避免漏网的 mod 词条混进原版文件。
+    scope = scope_of(key)
+    mod_dir = mod_of_scope(scope)
+    if mod_dir:
+        if kind_of(key) == KIND_PLAIN:
+            return "%s/%s/scopes.json" % (MODS_DIRNAME, mod_dir)
+
+    return home_file(key)
+
+
 # --------------------------------------------------------------------------- 序列化
 
 
@@ -312,6 +373,22 @@ def table_files(data_dir):
         for name in names:
             files.append(("%s/%s" % (SCOPES_DIRNAME, name),
                           os.path.join(scopes_dir, name)))
+
+    # ★ 大修 mod 的独立词条目录（data/mods/<mod>/*.json）。
+    #   漏读这里会让 read_all 少掉整整一个 mod 的词条（实测 BS 有 8169 条），
+    #   随后 write_all 按合并结果重写时就会把它们**静默抹掉**。
+    #   相对路径带 mods/ 前缀，供 partition() 判断归属。
+    mods_dir = os.path.join(data_dir, MODS_DIRNAME)
+    if os.path.isdir(mods_dir):
+        for mod_name in sorted(os.listdir(mods_dir), key=str.lower):
+            mod_path = os.path.join(mods_dir, mod_name)
+            if not os.path.isdir(mod_path):
+                continue
+            for name in sorted(os.listdir(mod_path), key=str.lower):
+                if not name.lower().endswith(".json"):
+                    continue
+                rel = "%s/%s/%s" % (MODS_DIRNAME, mod_name, name)
+                files.append((rel, os.path.join(mod_path, name)))
     return files
 
 
@@ -323,6 +400,16 @@ def _read_object(path):
     return json.loads(raw.decode("utf-8-sig"))
 
 
+# 「键 → 所属大修 mod 目录名」。由 read_all 填充，partition 消费。
+#
+# 为什么要单独记一份、而不是把归属塞进 merged 的值里：
+# merged 的形状（{键: 译文}）是这一整套工具与插件的公共契约，
+# 改成 {键: (译文, 归属)} 会波及所有下游脚本。用旁路字典代价最小，
+# 代价是 read_all 与 partition 之间存在隐式依赖 —— 所以 partition 对
+# 「查不到归属」的键一律按原版处理（安全侧：宁可留在原版，也不误搬进 mod 目录）。
+_KEY_OWNER = {}
+
+
 def read_all(data_dir):
     """读全部词表文件，合并成**规范形式**的 ``{键: 译文}``。
 
@@ -331,18 +418,29 @@ def read_all(data_dir):
 
     * 键自带 ``[Scope]`` 前缀 → 用键里的作用域；
     * 键不带前缀 → 用**文件名**当作用域名（历史约定，如 ``TypeText.json``）。
+
+    ``mods/<mod>/`` 下的文件额外记下归属（见 ``_KEY_OWNER``），
+    让 :func:`partition` 把它们写回原目录而不是搬回原版文件。
     """
     merged = {}
+    _KEY_OWNER.clear()
     for rel, path in table_files(data_dir):
         obj = _read_object(path)
         if not isinstance(obj, dict):
             raise ValueError("不是键值对象: %s" % path)
         stem = os.path.splitext(os.path.basename(rel))[0]
         in_scopes = rel.startswith(SCOPES_DIRNAME + "/")
+        owner = None
+        if rel.startswith(MODS_DIRNAME + "/"):
+            parts = rel.split("/")
+            if len(parts) >= 3:
+                owner = parts[1]
         for key, value in obj.items():
             if in_scopes and scope_of(key) is None:
                 key = "[%s]%s" % (stem, key)
             merged[key] = value
+            if owner:
+                _KEY_OWNER[key] = owner
     return merged
 
 
@@ -350,10 +448,14 @@ def read_all(data_dir):
 
 
 def partition(merged):
-    """``{键: 译文}`` → ``{相对路径: {键: 译文}}``，只含非空文件。"""
+    """``{键: 译文}`` → ``{相对路径: {键: 译文}}``，只含非空文件。
+
+    大修 mod 的词条按 :data:`_KEY_OWNER` 的归属写回 ``mods/<mod>/``，
+    不会因为「作用域/裸键」的常规分类被搬回原版文件。
+    """
     buckets = {}
     for key, value in merged.items():
-        buckets.setdefault(home_file(key), {})[key] = value
+        buckets.setdefault(home_file_for(key, _KEY_OWNER.get(key)), {})[key] = value
     return {rel: buckets[rel] for rel in sorted(buckets)}
 
 

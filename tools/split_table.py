@@ -31,7 +31,15 @@ DEFAULT_DATA = os.path.join(os.path.dirname(HERE), "data")
 
 
 def collect_drift(data_dir, merged):
-    """返回 ``[(相对路径, 说明)]``。空列表 = 布局已规整。"""
+    """返回 ``[(相对路径, 说明)]``。空列表 = 布局已规整。
+
+    ★ ``merged`` 只是「预期内容」的来源；**归属信息必须由 read_all 现读**
+      （``_table_layout._KEY_OWNER`` 是 read_all 的副产物）。否则调用方自己拼出来的
+      ``merged`` 没有归属记录，partition() 会把 mods/ 下的词条判成原版词条，
+      报出一堆假的「布局漂移」—— 实测 BS 的 8169 条会全部被要求搬回 translation.json。
+    """
+    from _table_layout import read_all as _read_all
+    _read_all(data_dir)              # 刷新 _KEY_OWNER（忽略返回值）
     plan = partition(merged)
     drift = []
 

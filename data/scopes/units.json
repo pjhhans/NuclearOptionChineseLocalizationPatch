@@ -129,7 +129,16 @@
   "[Name]The Trench": "战壕",
   "[RankDisplay]RANK": "军衔",
   "[TypeText]LANDING CAM": "降落视角",
+  "[UnitDescription]A high-agility passive infrared air-to-air missile with a short boost and sustained propulsion.": "一种高机动的被动红外空空导弹，短时助推后转为持续动力。",
+  "[UnitDescription]A high-agility passive infrared air-to-air missile with a short boost and sustained propulsion. Rework V1 combines close-in response and precise medium-range guidance. Flight envelope awaits player trials.": "一种高机动的被动红外空空导弹，短时助推后转为持续动力。V1 改型兼具近距响应与精确的中距制导能力。飞行包线仍有待玩家实测验证。",
+  "[UnitDescription]Flight envelope awaits player trials.": "飞行包线仍有待玩家实测验证。",
+  "[UnitDescription]Rework V1 combines close-in response and precise medium-range guidance.": "V1 改型兼具近距响应与精确的中距制导能力。",
+  "[UnitName]J-35 Lansha": "J-35 蓝鲨",
   "[UnitName]J-36 Yulong": "J-36 玉龙",
+  "[UnitName]RAM-85 Whirlwind": "RAM-85 旋风",
+  "[UnitName]Type 004 Supercarrier": "004 型超级航母",
+  "[UnitName]Type 12 SSM": "12 型反舰导弹",
+  "[UnitName]Yamato Aegis": "大和神盾",
   "[pilotScore]SCORE": "得分",
   "[weaponName]AGM-48Name": "AGM-48"
 }
