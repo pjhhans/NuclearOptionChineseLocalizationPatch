@@ -13,7 +13,7 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | **适配游戏版本** | 0.34.6                                                       |
 | **当前插件版本** | v2.1.0                                                       |
 | **词表规模**     | 15275 条（普通 14754 / 整段模板 301 / 拼接片段 220）         |
-| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**部分第三方 mod**（见下） |
+| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**17 个第三方 mod**（见下） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
 
@@ -21,7 +21,7 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 
 - **数据与代码分离。** 译文是一份可读的 JSON，改完在游戏里按 `F11` 并重载即可生效，不必重启游戏。
 - **自带诊断窗口。** `F11` 呼出设置与诊断窗口，含「最近命中」与「最近漏译」（两者默认不记录，需要时在窗口里勾选），另有性能探针可现场量出翻译成本，并把每个 1 秒窗口落成 CSV 供事后分析。
-- **有些插件 mod 是主动翻译的。** 主要是 Boscali Summer —— 它的 UI、台词、HUD 走独立作用域（`BS:` 前缀），和本体的同名词条互不串味。这是有意的，不是误伤，见「第三方 mod 支持」。
+- **有些插件 mod 是主动翻译的。** 主要是 Boscali Summer —— 它的 UI、台词、HUD 走独立作用域（`BS:` 前缀），和本体的同名词条互不串味。这是有意的，不是误伤，见「第三方 mod 支持」。它单独有开关（`[LargeMods] boscali`）；没装这个 mod 时它的词表**整个不载入**，不给原版玩家增加任何载入成本。
 - **会连带影响创意工坊内容。** 创意工坊物件的名字也会被翻译，且只覆盖一部分 —— 见下。
 
 > 数据契约、模块分层、性能成本模型与联机风险的**完整论证**见 [`docs/`](docs/)（[`ARCHITECTURE.md`](docs/ARCHITECTURE.md) /  
@@ -80,9 +80,10 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
    基地武器信息卡的描述过长时会出现滚动条，滚轮即可翻看。  
    （v2.0 起按**实际译文**重算行高与控件高度，此前「mod 通讯整行消失」「译文相互叠压」
    两个问题已修复；若仍见到，多半是新的控件形态，欢迎带截图反馈。）
-5. **第三方 mod 的部分文本仍是英文** —— 只覆盖单位名、武器名、HUD 与描述。  
+5. **第三方 mod 的部分文本仍是英文** —— 已适配的 mod 覆盖单位名、武器名、挂载点、
+   涂装名、描述与已登记的界面文本；未登记的仍会是英文。  
    若某个 mod 的界面基本没翻，多半是它用了自定义控件名，  
-   反馈时附上 `F11` 里的漏译清单即可定位。
+   反馈时附上 `F11` 里的漏译清单与 mod 名称/版本即可定位。
 6. **第一次显示某个新汉字时轻微卡顿** —— 字体图集现场栅格化，一次性开销，之后不再发生。
 7. **游戏更新后插件可能整体失效** —— 补丁目标方法被改名/移除时，对应补丁装不上，需要等适配。
 
@@ -172,18 +173,36 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 
 ## 第三方 mod 支持
 
-### 已全量翻译（v2.0 起）
+### 已适配的 mod
 
-- Aryx.Naval.Expansion_1.0.4
-- AryxWeaponsPack_1.1.1
-- Aryx_RAH_72_Knockout_1.1.2
-- Aryx_MC260_Chimera_1.2.1
-- Aryx_F99_Shrike_1.1.4
-- Aryx.OA-27.Cavalier_1.0.3
-- Aryx_F16M_KingViper_1.2.4
-- BoscaliSummer_0.2.12alpha
-- ErogeWeaponPack_0.1.7
-- PB22Trident
+下表按**实际验证过的版本**列出。该版本上单位名、武器名、描述、HUD 与界面文本均已覆盖；
+mod 更新后原文若有改动，个别条目可能静默失效（表现为某句仍是英文）。
+
+| mod | 已适配版本 | 覆盖范围 |
+| --- | --- | --- |
+| **Boscali Summer（波斯卡利之夏）** | 0.2.17.3 | 全面：UI、HUD、台词、战略指挥/战争内阁、气象、电台；走独立作用域（`BS:` 前缀） |
+| Aryx.Naval.Expansion | 1.0.4 | 舰船名与描述 |
+| AryxWeaponsPack | 1.1.1 | 武器名与描述 |
+| Aryx_RAH_72_Knockout | 1.1.2 | 机型名与描述 |
+| Aryx_MC260_Chimera | 1.2.1 | 机型名与描述 |
+| Aryx_F99_Shrike | 1.1.4 | 机型名与描述 |
+| Aryx_F16M_KingViper | 1.2.5 | 机型名与描述 |
+| Aryx_FS-41.Eclipse | 1.2.2 | 机型名与描述 |
+| Aryx.OA-27.Cavalier | 1.0.3 | 机型名与描述 |
+| Eroge Weapon Pack | 0.2.1 | 武器名与描述（PL-16E / YJ-91 / CM-401 / ASAT-79 / AIM-174B / YJ-17 / YJ-19 / YJ-20A / SA-74N 等） |
+| Eroge J-35 Lansha | 0.1.32 | 机型名、描述、挂载点名与涂装名 |
+| Eroge J-36 Yulong | 0.0.17 | 机型名与描述 |
+| Eroge J-20B Weilong | 0.0.5 | 机型名与描述 |
+| Eroge Type 004 | 0.0.4 | 机型名与描述 |
+| Eroge Naval Collection | 0.1.23 | 舰船名与描述（052D / 054B / 055 / 956E / Yamato Aegis / Teton / Huaqing / Liren / 003 型等） |
+| PB-22 Trident | 1.2.1 | 机型名与描述 |
+| X-36O | 0.1.1 | 机型名与描述 |
+
+**Boscali Summer 可单独开关。** 配置节 `[LargeMods]` 里的 `boscali` 项（F11 状态区也能看到当前状态）：
+关掉后它的词条不再生效，且它的专用词表文件**整个不载入**——没装这个 mod 的玩家不会为它付任何载入成本。
+
+> 早期的 v2.0 列表里写过 `BoscaliSummer_0.2.12alpha`、`ErogeWeaponPack_0.1.7` 等旧版本；
+> 这里按当前实测版本重新登记，mod 升级后建议对照本表确认版本号。
 
 ---
 
@@ -241,6 +260,8 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 | UI          | `FixContributePanel`    | `true`  | 捐款面板选中车队后总价值 / 剩余资金随之刷新（见「界面修整」）                          |
 | Diagnostics | `VerboseLogging`        | `false` | 调试级日志。翻译在渲染路径上被高频调用，仅排障时开                                 |
 | Diagnostics | `LogMisses`             | `false` | 把未翻译文本累积到 `missing.json` / `untranslated.json`。**默认关**，见下 |
+| Diagnostics | `ScopeProbe`            | `false` | 作用域探针：记录「本该属于某个大修 mod、却没拿到它的作用域前缀」的文本与完整父链。仅排查 mod 隔离问题用 |
+| LargeMods   | `boscali`               | `true`  | 是否翻译 Boscali Summer。**未检测到该 mod 时本项无效**；关闭后它的专用词表整个不载入 |
 | Performance | `ScanIntervalSeconds`   | `0`     | 兜底扫描间隔（秒）。`0` = **关闭兜底扫描**（默认）；> 0 时作为窗口滑块的初值             |
 | Performance | `TranslationCacheLimit` | `20000` | 翻译结果缓存条目上限。`0` 表示禁用缓存（不推荐）                                |
 
@@ -295,13 +316,14 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 ### 仓库结构
 
 ```
-├─ src/                              插件源码（34 个文件，约 9300 行）
+├─ src/                              插件源码（36 个文件，约 10100 行）
 │   ├─ LocalizationPlugin.cs             入口：启动编排、静态状态、热重载
 │   ├─ Configuration/
 │   │   └─ ModSettings.cs                    BepInEx ConfigEntry 封装
 │   ├─ Core/                             翻译核心
 │   │   ├─ TextLocalizer.cs                  流水线：整串 → 句式 → 片段 → 切片 + 结果缓存
 │   │   ├─ LocalizationTable.cs              词表容器：载入、分类、三级回落查询
+│   │   ├─ LargeMods.cs                      大修 mod 注册表（作用域前缀 / 根节点 / 专用词表 / 开关）
 │   │   ├─ ExclusionRules.cs                 不翻译与保持英文名单
 │   │   ├─ TextCanonicalizer.cs              模板键归一化与指纹
 │   │   ├─ CaptureRules.cs                   通配捕获段的实值转写
@@ -333,6 +355,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   │   ├─ HarmonySelfTest.cs                自打补丁验证 Harmony 是否真生效
 │   │   ├─ RuntimeStatus.cs                  运行期状态快照
 │   │   ├─ FrameWatch.cs                     卡顿取证：抓慢帧 + 三个周期性作业耗时
+│   │   ├─ ScopeProbe.cs                     作用域探针：查「mod 文本为何没拿到它的前缀」
 │   │   ├─ PerfProbe.cs                      性能探针
 │   │   └─ ProbeDump.cs                      探针窗口落盘
 │   └─ Resources/
@@ -419,22 +442,22 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 
 | 文件             | 条数 | 收录内容                                     |
 | ---------------- | ----:| -------------------------------------------- |
-| `ui.json`      | 637 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
-| `bs.json`      | 289 | 第三方 mod（Boscali Summer）：`BS:HUD` 183 / `BS:EvtLog` 68 / 其余 15 个作用域 |
-| `units.json`   | 104 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
+| `ui.json`      | 778 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
+| `bs.json`      | 636 | 第三方 mod（Boscali Summer）：`BS:Text` 268 / `BS:HUD` 189 / `BS:EvtLog` 85 / 其余 25 个作用域 |
+| `units.json`   | 133 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
 | `hud.json`     | 96 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
 | `world.json`   | 88 | 地图战报：基地与地图标签、击杀战报、HQ 播报                  |
+| `misc.json`    | 69 | **未归类兜底**（见下）                            |
 | `editor.json`  | 39 | 编辑器与多人：任务/涂装编辑器、房间列表、输入设置                |
 | `mission.json` | 33 | 任务目标：任务标题、目标、简报、升级态势                     |
-| `misc.json`    | 14 | **未归类兜底**（见下）                            |
-| 合计             | 1300 | 另有裸键 12674 条不落作用域表                       |
+| 合计             | 1872 | 另有裸键 12882 条不落作用域表（`translation.json`） |
 
 > `misc.json` 是代码里的兜底分类（`FALLBACK_CATEGORY`）：某个作用域没进
-> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **9 个**未归类作用域
+> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **34 个**未归类作用域
 > （`Ares` / `Chatter` / `Operations` / `BoscaliSummer` 等，多是 mod 自己的日志与提示）。
 > 它们能翻、但归置不整齐；补一个映射就会自动搬进对应文件。
 
-**为什么绝大多数词条（12674 条，87.5%）没有作用域？** 这是刻意的设计决策：
+**为什么绝大多数词条（12882 条，约 87%）没有作用域？** 这是刻意的设计决策：
 
 1. **裸键是全局兜底，一条顶多条。** 裸键对一切控件生效——"CONFIRM" 这类串无论出现在  
    哪个界面含义都一样，登记一条就覆盖所有出现位置；
@@ -445,7 +468,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
    - **同串异义** —— 同一英文在不同控件含义不同（`LEFT` 在指标卡是「剩余」，在别处是「左侧」）；
    - **译文只在特定控件成立** —— 短槽位字数受限、格式化行；
    - **来自运行期漏译采集** —— `missing.json` 记录漏译时连控件名一起记了，补录时顺手写成
-     scoped（249 个作用域里有 204 个只有一两条，这类长尾就是这么来的）。
+     scoped（295 个作用域里有 243 个只有一两条，这类长尾就是这么来的）。
 
 ---
 
