@@ -330,7 +330,28 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             if (missLog != null)
             {
                 bool recording = GUILayout.Toggle(missLog.Recording, " 累积漏译到 missing.json / untranslated.json（默认关）");
-                missLog.Recording = recording;
+                if (recording != missLog.Recording)
+                {
+                    missLog.Recording = recording;
+                    // ★ 必须写回配置。以前只改内存，于是出现一个很难查的陷阱：
+                    //   配置文件里是 true 时，用户在窗口里关掉只是「本次会话不记」，
+                    //   重启后照样恢复成 true —— 而界面上「默认关」的说法让他以为已经关掉了。
+                    //   实际踩过：2026-12-13 用户反馈「默认关闭但我打开游戏却是开启的」。
+                    Configuration.ModSettings settings = LocalizationPlugin.Settings;
+                    if (settings != null) settings.PersistLogMisses(recording);
+                    Log.Info(recording
+                        ? "已开启累积漏译（写入 missing.json / untranslated.json），设置已保存。"
+                        : "已关闭累积漏译，设置已保存。");
+                }
+
+                // 把「配置文件里记的值」显式写出来：否则用户无法判断
+                // 现在这个开关是「临时勾选」还是「持久生效」。
+                Configuration.ModSettings s = LocalizationPlugin.Settings;
+                if (s != null && s.LogMisses.Value != missLog.Recording)
+                {
+                    GUILayout.Label("　⚠ 配置文件里记录的是「" + (s.LogMisses.Value ? "开" : "关")
+                                    + "」，与当前状态不一致（重新勾选一次即可同步）。");
+                }
             }
 
             bool verbose = GUILayout.Toggle(Log.Verbose, " 输出调试级日志（写盘频繁，仅排障时开）");

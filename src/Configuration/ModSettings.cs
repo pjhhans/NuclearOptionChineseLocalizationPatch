@@ -131,6 +131,23 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         }
 
         /// <summary>
+        /// 把「累积漏译」的开关写回配置文件（F11 窗口勾选后调用）。
+        ///
+        /// <para><b>为什么要写回。</b>以前 F11 只改内存里的 <c>MissLog.Recording</c>，
+        /// 配置不动。这在「临时开一下看看」的场景下是对的，但它制造了一个很难查的陷阱：
+        /// 只要配置文件里是 <c>true</c>，用户在窗口里关掉只是本次会话不记，重启又恢复 ——
+        /// 而窗口上写着「默认关」，他自然以为自己已经关掉了。
+        /// 2026-12-13 就是这样被反馈「默认关闭但我打开游戏却是开启的」。</para>
+        ///
+        /// <para><b>语义变更。</b>现在窗口里的勾选即「持久设置」，与配置项等价；
+        /// 想临时开一下就勾上、用完记得取消 —— 有写盘动作，用户必须能看见后果。</para>
+        /// </summary>
+        internal void PersistLogMisses(bool value)
+        {
+            if (LogMisses != null && LogMisses.Value != value) LogMisses.Value = value;
+        }
+
+        /// <summary>
         /// 把注册表里的某个开关<b>写回配置文件</b>（F11 窗口切换后调用）。
         ///
         /// <para>不写回的话，用户这次改的只活在内存里，重启游戏又按默认值（关）来 ——
