@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -388,6 +388,11 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <item>键自带 <c>[Scope]</c> 前缀 → 用键里的作用域（现在仓库里用的是这种）；</item>
         /// <item>键不带前缀 → 用**文件名**当作用域名（历史约定，例如 <c>TypeText.json</c>）。</item>
         /// </list>
+        ///
+        /// <para><b>大修 mod 的专用文件按开关跳过。</b>加载器本身是「按键前缀分流、不看文件归属」的，
+        /// 所以<b>只把键搬进单独文件并不会让没装 mod 的玩家少付任何成本</b>。
+        /// 真正省下成本必须在这里拦：该 mod 未安装（或用户关掉）时，它的专用文件整个不读 ——
+        /// 省掉 JSON 解析、建字典与常驻内存。未登记的文件名一律照读，向后兼容。</para>
         /// </summary>
         private void LoadScopeFiles(string scopesDir)
         {
@@ -398,6 +403,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             foreach (string file in files)
             {
+                if (!LargeMods.ShouldLoadDataFile(Path.GetFileName(file))) continue;
+
                 Dictionary<string, string> raw = JsonFile.Read<Dictionary<string, string>>(file);
                 if (raw == null) continue;
 
@@ -444,21 +451,49 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>
         /// 作用域层级：细分域 → 它的父域。只有一层，没有父域时返回 <c>null</c>。
         ///
-        /// <para><c>BS:EvtLog</c> 是 mod HUD 里<b>数据链记录那一个面板</b>（对象
-        /// <c>BoscaliEventLog</c> 子树）的细分域，用途只有一个 —— 让该面板里的装备名
-        /// 保持英文原样。它的其余文本（<c>INTCP</c> / <c>DEMO</c> / <c>CRASH</c> /
-        /// 动词 / 表头 <c>DL EVT LOG</c>）都还登记在父域 <c>BS:HUD</c> 里，
-        /// 所以查不到必须回落到父域，否则切域当天这些词会整批变回英文。</para>
+        /// <para>典型形状：大修 mod 自绘 HUD 把「数据链记录」那一个面板单独切成细分域，
+        /// 用途只有一个 —— 让该面板里的装备名保持英文原样。它的其余文本
+        /// （<c>INTCP</c> / <c>DEMO</c> / <c>CRASH</c> / 动词 / 表头）都还登记在
+        /// **父域**里，所以查不到必须回落到父域，否则切域当天这些词会整批变回英文。</para>
         ///
-        /// <para>用字面量而不是引 <c>Patching.PatchHelpers</c> 的常量：Core 层不反向
-        /// 依赖 Patching 层。两处字符串必须同步改。</para>
+        /// <para><b>2026-12-12 重构：关系来自 <see cref="LargeMods"/> 注册表，
+        /// 不再写死在 Core 层。</b>以前这里是两条 <c>"BS:EvtLog" → "BS:HUD"</c> 字面量，
+        /// 与 <c>Patching.PatchHelpers</c> 各存一份、必须手工同步。
+        /// 现在父域由 <see cref="LargeMod.EventLogScope"/> / <see cref="LargeMod.HudScope"/>
+        /// 给出，两处共用一个来源。</para>
         /// </summary>
-        /// <summary>「数据链记录」作用域名（与 <c>PatchHelpers.EventLogScopeName</c> 同值）。</summary>
-        internal const string EvtLogScope = "BS:EvtLog";
-
         private static string ParentScopeOf(string scope)
         {
-            return string.Equals(scope, EvtLogScope, StringComparison.OrdinalIgnoreCase) ? "BS:HUD" : null;
+            if (string.IsNullOrEmpty(scope)) return null;
+            for (int i = 0; i < LargeMods.All.Length; i++)
+            {
+                LargeMod mod = LargeMods.All[i];
+                if (mod.EventLogScope != null && mod.HudScope != null
+                    && string.Equals(scope, mod.EventLogScope, StringComparison.OrdinalIgnoreCase))
+                {
+                    return mod.HudScope;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 该作用域若是某个大修 mod 的「数据链记录」细分域，返回它的规范名；
+        /// 否则返回 <c>null</c>。用于唯一前缀回落（只看这个细分域）。
+        /// </summary>
+        private static string EventLogScopeOf(string scope)
+        {
+            if (string.IsNullOrEmpty(scope)) return null;
+            for (int i = 0; i < LargeMods.All.Length; i++)
+            {
+                LargeMod mod = LargeMods.All[i];
+                if (mod.EventLogScope != null
+                    && string.Equals(scope, mod.EventLogScope, StringComparison.OrdinalIgnoreCase))
+                {
+                    return mod.EventLogScope;
+                }
+            }
+            return null;
         }
 
         /// <summary>
@@ -514,17 +549,18 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                     if (cleaned.Length > 0 && dict.TryGetValue(cleaned, out hit)) return hit;
                 }
 
-                // 数据链记录的「被截断名字」。
+                // 大修 mod 细分域的「被截断名字」。
                 //   · mod 的 EventParser.Fit 会按**词**把过长的目标名砍短，并在行尾补一个 `+`：
                 //     `MEDIUM AIRCRAFT HANGAR` → `MEDIUM AIRCRAFT +`（2026-10-31 实机）；
                 //   · 逐字 wipe 动画把名字按字符前缀一帧一帧送进来：`AT-145 EMPL`。
                 // 这些形态永远不是词表里的键，但都是某个键的**字面前缀**。
                 // 只在唯一候选时采用；两个以上候选说明有歧义（AFV6 A 之于 AFV6 AA/APC/AT），
                 // 宁可保持英文也不猜。
-                if (scope == EvtLogScope && text.Length >= 4 && text.IndexOf(' ') >= 0)
+                string evtLogScope = EventLogScopeOf(scope);
+                if (evtLogScope != null && text.Length >= 4 && text.IndexOf(' ') >= 0)
                 {
                     Dictionary<string, string> evtLog;
-                    if (_scoped.TryGetValue(EvtLogScope, out evtLog))
+                    if (_scoped.TryGetValue(evtLogScope, out evtLog))
                     {
                         string prefixHit = PrefixFallback(evtLog, text);
                         if (prefixHit != null) return prefixHit;

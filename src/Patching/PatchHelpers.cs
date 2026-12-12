@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using NuclearOptionChineseLocalizationPatch.Core;
 using Host = NuclearOptionChineseLocalizationPatch.Hosting.PluginHost;
 
 namespace NuclearOptionChineseLocalizationPatch.Patching
@@ -81,55 +82,72 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             if (name[name.Length - 1] == ')') name = UnityDuplicateSuffix.Replace(name, string.Empty);
             if (name.Length == 0) return "Unknown";
 
-            // ★ 第三方 mod 的 UI 对象名极其通用（Title / Value / Label / Text / Caption …），
+            // ★ 第三方大修 mod 的 UI 对象名极其通用（Title / Value / Label / Text / Caption …），
             //   与游戏本体的作用域名**逐字重合**：本体有 [Label] 112 条、[Title] 63 条、
             //   [Name] 45 条、[Text] 35 条。不隔离的话，mod 的 "Label" 会直接查本体的
             //   [Label] 分表，命中即串味（同一串英文在两个界面含义不同，译文张冠李戴）。
-            //   判据取「祖先链上存在 Boscali 开头的节点」：mod 的根是 BoscaliSummer.Core，
-            //   自带画布叫 "Boscali / Interaction"、"Boscali / Chatter"，名字空间不会与本体相撞。
             //   mod 文本因此得到 BS: 前缀，与本体彻底分表。
-            if (ModScopeEnabled && IsModUi(comp.transform))
+            //
+            //   ★ 2026-12-12 重构：判据与前缀不再写死在这里，改为查 Core.LargeMods 注册表。
+            //   未安装（或用户关掉）该 mod 时 ModOf 恒为 null，整条路径与「没有大修 mod」等价。
+            LargeMod mod = ModOf(comp);
+            if (mod != null)
             {
-                int room = 40 - ModScopePrefix.Length;   // 作用域名上限 40（见 ScopePrefixMax）
+                int room = 40 - mod.ScopePrefix.Length;   // 作用域名上限 40（见 ScopePrefixMax）
                 if (name.Length > room) name = name.Substring(0, room);
-                return ModScopePrefix + name;
+                return mod.ScopePrefix + name;
             }
             return name;
         }
 
-        /// <summary>第三方 mod 的 UI 作用域前缀。空串表示不隔离（回退到旧行为）。</summary>
-        private const string ModScopePrefix = "BS:";
-
-        /// <summary>mod 是否在用独立作用域。默认开；装了 mod 才有意义，没装时 IsModUi 恒 false。</summary>
+        /// <summary>
+        /// 大修 mod 隔离总开关。关掉后所有 mod 文本都退回本体作用域
+        /// （仅用于排查「是不是隔离本身造成的问题」，日常不要动）。
+        /// </summary>
         internal static bool ModScopeEnabled { get; set; } = true;
 
         /// <summary>
-        /// 祖先链上是否有 mod 自己的节点。结果按 Transform 缓存 ——
-        /// 本方法在每次潜在翻译时都会被调用（HUD 上每秒上万次），
-        /// 向上遍历虽有缓存，仍要避免重复走父链。
+        /// 祖先链上是否有某个**已生效大修 mod** 的节点；有则返回该 mod。
+        /// 结果按 Transform 缓存 —— 本方法在每次潜在翻译时都会被调用
+        /// （HUD 上每秒上万次），向上遍历虽有缓存，仍要避免重复走父链。
         /// </summary>
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object> ModUiCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object>();
-        private static readonly object Yes = new object();
-        private static readonly object No = new object();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string> ModUiCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string>();
 
-        private static bool IsModUi(Transform t)
+        /// <summary>
+        /// 向上走多少层去找 mod 根节点。
+        ///
+        /// <para><b>2026-12-12 由 12 提到 24。</b>实机漏译证明 12 层不够：Boscali Summer 的
+        /// 新界面（战略指挥 / 战争内阁 / 编队名册）文本层级是
+        /// 「Screen &gt; 页 &gt; 卡片 &gt; 区块 &gt; 行 &gt; 单元格 &gt; 标签」，
+        /// 根节点 <c>BoscaliStrategic.Screen</c> 经常落在 12 层之外，
+        /// 于是同一批文本里同名列一半带 <c>BS:</c>、一半不带（<c>[Text]</c> 82 vs <c>[BS:Text]</c> 78）。</para>
+        ///
+        /// <para>每次多走 12 层只是一次纯字符串比较，且**一生只走一次**（按 Transform 缓存）；
+        /// 判定成本仍在原处。上限 24 层已覆盖实测最深的一条链（见日志「作用域探针」）。</para>
+        /// </summary>
+        private const int ModRootSearchDepth = 24;
+
+        private static LargeMod ModOf(Component comp)
         {
-            if (t == null) return false;
-            // 「不是 mod」也要缓存：本体 HUD 的文本每秒被查上万次，
-            // 每次都向上走 12 层父链是不可接受的。缓存后每个 Transform 一生只走一次。
-            object cached;
-            if (ModUiCache.TryGetValue(t, out cached)) return ReferenceEquals(cached, Yes);
+            if (comp == null || !ModScopeEnabled) return null;
+            Transform t = comp.transform;
+            if (t == null) return null;
 
-            bool mod = false;
+            string cached;
+            if (ModUiCache.TryGetValue(t, out cached))
+                return cached == null ? null : LargeMods.ById(cached);
+
+            LargeMod mod = null;
             Transform cur = t;
-            for (int depth = 0; depth < 12 && cur != null; depth++)
+            // 「不是 mod」也要缓存：本体 HUD 的文本每秒被查上万次，
+            // 每次都向上走 24 层父链是不可接受的。缓存后每个 Transform 一生只走一次。
+            for (int depth = 0; depth < ModRootSearchDepth && cur != null; depth++)
             {
-                string n = cur.name;
-                // 只看名字前缀：BoscaliSummer.Core / Boscali / xxx / BoscaliXxx
-                if (n != null && n.Length >= 7 && n.StartsWith("Boscali", StringComparison.Ordinal))
+                LargeMod m = LargeMods.ForNodeName(cur.name);
+                if (m != null && m.Active)
                 {
-                    mod = true;
+                    mod = m;
                     break;
                 }
                 cur = cur.parent;
@@ -138,8 +156,39 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 目标框架是 .NET Framework（Mono），ConditionalWeakTable 没有 AddOrUpdate，
             // 用 Remove + Add 代替；都在主线程，无并发问题。
             ModUiCache.Remove(t);
-            ModUiCache.Add(t, mod ? Yes : No);
+            ModUiCache.Add(t, mod != null ? mod.Id : null);
             return mod;
+        }
+
+        /// <summary>父链第 <paramref name="depth"/> 层的节点名；越界返回 null。</summary>
+        private static string NameAt(Transform t, int depth)
+        {
+            Transform cur = t;
+            for (int i = 0; i < depth && cur != null; i++) cur = cur.parent;
+            return cur != null ? cur.name : null;
+        }
+
+        /// <summary>
+        /// 探针专用：不管 <see cref="ModRootSearchDepth"/> 的门槛，一直向上找 mod 根节点，
+        /// 返回它所在的层号（0 = 自身）；走完都没找到返回 -1。
+        ///
+        /// <para><b>只在探针开启时调用</b>（每个节点一生一次，结果也进缓存外的旁路统计），
+        /// 用来区分「深度不够」与「根本不在 mod 子树里」—— 这两种成因的修法完全不同。</para>
+        /// </summary>
+        private static int FindModRootDepth(Transform t)
+        {
+            Transform cur = t;
+            for (int depth = 0; depth < Diagnostics.ScopeProbe.ChainDepth && cur != null; depth++, cur = cur.parent)
+            {
+                if (Core.LargeMods.ForNodeName(cur.name) != null) return depth;
+            }
+            return -1;
+        }
+
+        /// <summary>该组件是否属于某个已生效的大修 mod（供其它模块判定）。</summary>
+        internal static bool IsLargeModUi(Component comp)
+        {
+            return ModOf(comp) != null;
         }
 
         /// <summary>Unity 的重名后缀，形如 <c>" (3)"</c>。</summary>
@@ -171,8 +220,8 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// 一生只向上走一次父链；之后每条文本多一次字典探测（约 30 ns），
         /// 且只发生在 mod 航电控制台内部（几十个节点），不在 HUD 主路径上。</para>
         /// </summary>
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object> ConsoleScopeCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object>();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string> ConsoleScopeCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string>();
 
         private static string ConsoleScopeOf(Component comp)
         {
@@ -180,8 +229,8 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             Transform t = comp.transform;
             if (t == null) return null;
 
-            object cached;
-            if (ConsoleScopeCache.TryGetValue(t, out cached)) return cached as string;
+            string cached;
+            if (ConsoleScopeCache.TryGetValue(t, out cached)) return cached;
 
             string scope = null;
             Transform cur = t;
@@ -190,23 +239,25 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 原来卡在 5 层会把绘图工具栏那种按钮漏掉（2026-10-30）。缓存后每个节点只走一次。
             for (int depth = 0; depth < 8 && cur != null; depth++)
             {
-                string n = cur.name;
-                if (n != null && n.Length > 9 && n.StartsWith("AvConsole ", StringComparison.Ordinal))
+                LargeMod mod = LargeMods.ForConsoleNodeName(cur.name);
+                if (mod != null && mod.Active)
                 {
-                    int room = 40 - ModScopePrefix.Length;
-                    scope = ModScopePrefix + (n.Length > room ? n.Substring(0, room) : n);
+                    int room = 40 - mod.ScopePrefix.Length;
+                    string n = cur.name;
+                    scope = mod.ScopePrefix + (n.Length > room ? n.Substring(0, room) : n);
                     break;
                 }
                 cur = cur.parent;
             }
 
             ConsoleScopeCache.Remove(t);
-            ConsoleScopeCache.Add(t, scope ?? (object)No);
+            ConsoleScopeCache.Add(t, scope);
             return scope;
         }
 
         /// <summary>
-        /// mod HUD（Boscali Summer 的 <c>Hud</c> 模块）的**备选作用域**。
+        /// mod 自绘 HUD 的**备选作用域**（Boscali Summer 的 <c>Hud</c> 模块），
+        /// 值见 <see cref="LargeMod.HudScope"/>（<c>BS:HUD</c>）。
         ///
         /// <para><b>为什么要单独成域。</b>这个模块不是用 TMP 组件摆文字，而是
         /// <c>ScopeText</c> 自己开一个 <b>固定 12 px 网格</b> 的标签池，逐词
@@ -227,7 +278,10 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// HUD 上标签池是按帧复用的（几十个），且只在文字变化时才调
         /// <c>SetCharArray</c>，稳定画面下等于零。</para>
         /// </summary>
-        internal const string HudScopeName = "BS:HUD";
+        internal static string HudScopeName
+        {
+            get { return LargeMods.BoscaliSummer.HudScope; }
+        }
 
         /// <summary>
         /// 数据链记录（mod HUD 的 <c>DL EVT LOG</c> 面板）的独立作用域。
@@ -248,16 +302,20 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// <see cref="HudScopeName"/> —— 行为与加这一层之前完全一致（名字继续按中文显示），
         /// 不报错、不影响其它任何文本。</para>
         /// </summary>
-        internal const string EventLogScopeName = "BS:EvtLog";
+        internal static string EventLogScopeName
+        {
+            get { return LargeMods.BoscaliSummer.EventLogScope; }
+        }
 
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object> HudWordCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object>();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string> HudWordCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string>();
 
         /// <summary>
-        /// 这个组件是 mod HUD 的哪个词，返回它的作用域名；不是 HUD 词则 <c>null</c>。
+        /// 这个组件是大修 mod 自绘 HUD 的哪个词，返回它的作用域名；不是 HUD 词则 <c>null</c>。
         ///
         /// <para><c>"Word"</c> 是 <c>ScopeText.NewLabel</c> 里写死的标签名，挂在
-        /// <c>Boscali*</c> 子树下；数据链记录再往下认一层 <c>BoscaliEventLog</c>。</para>
+        /// mod 根子树下；数据链记录再往下认一层（<c>BoscaliEventLog</c>）。
+        /// 两个名字都来自 <see cref="LargeMods"/> 注册表，本方法不认识具体 mod。</para>
         /// </summary>
         internal static string HudWordScopeOf(Component comp)
         {
@@ -265,28 +323,38 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             Transform t = comp.transform;
             if (t == null) return null;
 
-            object cached;
-            if (HudWordCache.TryGetValue(t, out cached)) return cached as string;
+            string cached;
+            if (HudWordCache.TryGetValue(t, out cached)) return cached;
 
             // 先比名字（一次比较，绝大多数节点当场退出），再判 mod 子树。
             string scope = null;
-            if (string.Equals(t.name, "Word", StringComparison.Ordinal) && IsModUi(t))
+            string wordName = t.name;
+            if (!string.IsNullOrEmpty(wordName))
             {
-                scope = HudScopeName;
-                // 数据链记录：BoscaliEventLog / Log / Words / Word —— 最多 4 层就到根。
-                Transform cur = t.parent;
-                for (int depth = 0; depth < 4 && cur != null; depth++, cur = cur.parent)
+                LargeMod mod = ModOf(comp);
+                if (mod != null
+                    && string.Equals(wordName, mod.HudWordNodeName, StringComparison.Ordinal)
+                    && mod.HudScope != null)
                 {
-                    if (string.Equals(cur.name, "BoscaliEventLog", StringComparison.Ordinal))
+                    scope = mod.HudScope;
+                    // 数据链记录：BoscaliEventLog / Log / Words / Word —— 最多 4 层就到根。
+                    if (mod.EventLogRootName != null && mod.EventLogScope != null)
                     {
-                        scope = EventLogScopeName;
-                        break;
+                        Transform cur = t.parent;
+                        for (int depth = 0; depth < 4 && cur != null; depth++, cur = cur.parent)
+                        {
+                            if (string.Equals(cur.name, mod.EventLogRootName, StringComparison.Ordinal))
+                            {
+                                scope = mod.EventLogScope;
+                                break;
+                            }
+                        }
                     }
                 }
             }
 
             HudWordCache.Remove(t);
-            HudWordCache.Add(t, scope ?? (object)No);
+            HudWordCache.Add(t, scope);
             return scope;
         }
 
@@ -398,6 +466,18 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             string hudScope = HudWordScopeOf(comp);
             if (hudScope != null) scope = hudScope;
             Diagnostics.PerfProbe.End(Diagnostics.PerfProbe.Seg.ScopeOf, probeScope);
+
+            // 作用域探针（默认关）：留一条「本该属于某个大修 mod、却没拿到它的前缀」的取证记录。
+            // 只在已安装某个大修 mod、且当前文本落进本体作用域时记录，避免原版玩家的日志被灌满。
+            if (Diagnostics.ScopeProbe.Enabled && hudScope == null
+                && Core.LargeMods.AnyActive
+                && Core.LargeMods.ForScope(scope) == null)
+            {
+                Diagnostics.ScopeProbe.Note(
+                    original, scope,
+                    Diagnostics.ScopeProbe.DescribeChain(d => NameAt(comp.transform, d)),
+                    FindModRootDepth(comp.transform));
+            }
 
             // 备选作用域：先试「更细的那一层」，只认精确登记，未登记则原路返回、行为不变。
             //   · mod 航电控制台（AvConsole）—— 叶子名是 Title/Label，会被本体同名词条串味；

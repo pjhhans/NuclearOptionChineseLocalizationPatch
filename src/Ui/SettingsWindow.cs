@@ -236,6 +236,8 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                   + (missLog.Recording ? "" : "（已暂停记录）"));
 
             Row("数据目录", RuntimeStatus.DataDir);
+
+            Row("大修 mod", Core.LargeMods.Describe());
         }
 
         private static void Row(string label, string value)
@@ -275,6 +277,14 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
 
             bool verbose = GUILayout.Toggle(Log.Verbose, " 输出调试级日志（写盘频繁，仅排障时开）");
             Log.Verbose = verbose;
+
+            // ---- 作用域探针（默认关）----
+            // 用来查「某个大修 mod 的文本为什么没拿到它的作用域前缀」。
+            // 与性能探针同样必须保持控件条数恒定，所以常驻一个 Toggle + 一个 Label。
+            bool scopeProbe = GUILayout.Toggle(ScopeProbe.Enabled,
+                " 作用域探针（默认关；记录没拿到大修 mod 前缀的文本与完整父链）");
+            if (scopeProbe != ScopeProbe.Enabled) ScopeProbe.Enabled = scopeProbe;
+            GUILayout.Label(ScopeProbe.SummaryLine());
 
             // ---- 性能探针（默认关）----
             // 开启期间热路径每次赋值多一次计时，仅供取样；量完就关。

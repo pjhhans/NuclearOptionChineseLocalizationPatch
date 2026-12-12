@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+
+namespace NuclearOptionChineseLocalizationPatch.Core
+{
+    /// <summary>
+    /// 一个「大型 mod」的汉化画像 —— 把原本散落在代码里的 <c>BS:</c> 字面量收拢成一处。
+    ///
+    /// <para><b>为什么要有这一层。</b>2026-12-12 之前的写法是把 Boscali Summer 的特征
+    /// 硬编码在通用代码里：前缀字符串 <c>"BS:"</c>、判据 <c>StartsWith("Boscali")</c>、
+    /// 自绘 HUD 的节点名 <c>"Word"</c>、数据链记录的根 <c>"BoscaliEventLog"</c>、
+    /// 控制台前缀 <c>"AvConsole "</c>、以及 <c>BS:EvtLog → BS:HUD</c> 的父域回落。
+    /// 这些字面量分散在 <c>PatchHelpers</c> 与 <c>LocalizationTable</c> 两个通用类里，
+    /// 于是「原版逻辑」和「大修 mod 逻辑」在代码层完全没有边界：
+    /// 没装该 mod 的玩家也要为这些判据付钱，改一个 mod 名要动好几个文件。</para>
+    ///
+    /// <para><b>本类只描述「这个 mod 长什么样」，不描述「怎么翻译」。</b>
+    /// 判定与翻译仍由 <c>PatchHelpers</c> / <c>LocalizationTable</c> 负责，
+    /// 但它们不再认识任何具体 mod 的名字 —— 只查这张表。</para>
+    ///
+    /// <para><b>开关语义（两级）。</b>
+    /// <see cref="Installed"/> = 运行期是否检测到该 mod 的插件（不由用户改）；
+    /// <see cref="Enabled"/> = 用户在配置 / F11 窗口里的开关；
+    /// <see cref="Active"/> = 两者皆真才生效。未安装时即使开关是开也不生效 ——
+    /// 这样「没装 mod 却开了开关」不会把 mod 的词条塞进界面。</para>
+    /// </summary>
+    internal sealed class LargeMod
+    {
+        /// <summary>稳定标识：配置项名、数据文件名、日志里的代号。全小写无空格。</summary>
+        internal readonly string Id;
+
+        /// <summary>给人看的名字（日志与 F11 窗口）。</summary>
+        internal readonly string DisplayName;
+
+        /// <summary>作用域前缀，如 <c>"BS:"</c>；代码里不再出现这个字面量。</summary>
+        internal readonly string ScopePrefix;
+
+        /// <summary>判定「这棵 UI 属于该 mod」的祖先节点名前缀，如 <c>"Boscali"</c>。</summary>
+        internal readonly string RootNamePrefix;
+
+        /// <summary>该 mod 的专用词表文件（<c>data/scopes/</c> 下的文件名）。</summary>
+        internal readonly string DataFile;
+
+        /// <summary>mod 自建航电控制台的节点名前缀（<c>"AvConsole "</c>），无则 null。</summary>
+        internal readonly string ConsoleNodePrefix;
+
+        /// <summary>mod 自绘 HUD 标签池的节点名（<c>"Word"</c>），无则 null。</summary>
+        internal readonly string HudWordNodeName;
+
+        /// <summary>自绘 HUD 的专用作用域，如 <c>"BS:HUD"</c>；无则 null。</summary>
+        internal readonly string HudScope;
+
+        /// <summary>数据链记录面板的根节点名（<c>"BoscaliEventLog"</c>），无则 null。</summary>
+        internal readonly string EventLogRootName;
+
+        /// <summary>数据链记录的细分作用域，如 <c>"BS:EvtLog"</c>；无则 null。</summary>
+        internal readonly string EventLogScope;
+
+        /// <summary>BepInEx 插件 GUID，用于「装没装」的权威检测。</summary>
+        internal readonly string PluginGuid;
+
+        /// <summary>插件/程序集名片段，GUID 查不到时的回退检测。</summary>
+        internal readonly string AssemblyHint;
+
+        /// <summary>运行期是否检测到该插件。由 <c>LocalizationPlugin</c> 在启动时填充。</summary>
+        internal bool Installed;
+
+        /// <summary>用户开关（配置项）。默认开。</summary>
+        internal bool Enabled = true;
+
+        /// <summary>
+        /// 真正生效：装了 <b>且</b> 用户没关。
+        ///
+        /// <para><b>为什么把 <see cref="Enabled"/> 放前面短路。</b>用户关掉时无论装没装都不生效，
+        /// 语义最直接。未检测到安装则直接不生效 —— 否则「没装 mod 却开了开关」会把
+        /// mod 词条塞进原版界面。</para>
+        /// </summary>
+        internal bool Active { get { return Enabled && Installed; } }
+
+        internal LargeMod(
+            string id, string displayName, string scopePrefix, string rootNamePrefix, string dataFile,
+            string consoleNodePrefix, string hudWordNodeName, string hudScope,
+            string eventLogRootName, string eventLogScope,
+            string pluginGuid, string assemblyHint)
+        {
+            Id = id;
+            DisplayName = displayName;
+            ScopePrefix = scopePrefix;
+            RootNamePrefix = rootNamePrefix;
+            DataFile = dataFile;
+            ConsoleNodePrefix = consoleNodePrefix;
+            HudWordNodeName = hudWordNodeName;
+            HudScope = hudScope;
+            EventLogRootName = eventLogRootName;
+            EventLogScope = eventLogScope;
+            PluginGuid = pluginGuid;
+            AssemblyHint = assemblyHint;
+        }
+    }
+
+    /// <summary>
+    /// 大型 mod 注册表。**新增一个大修 mod 只要在这里加一条**，其余代码不需要改。
+    ///
+    /// <para>约定：一个大修 mod 独占一个 <c>data/scopes/&lt;DataFile&gt;</c>，
+    /// 且它所有的作用域键都以 <see cref="LargeMod.ScopePrefix"/> 开头
+    /// （这样 <c>tools/_table_layout.py</c> 的 <c>category_of_scope</c> 会把它们
+    /// 全部装进同一个文件，「数据分离」与「逻辑分离」才是同一条边界）。</para>
+    /// </summary>
+    internal static class LargeMods
+    {
+        /// <summary>Boscali Summer（波斯卡利之夏）。</summary>
+        internal static readonly LargeMod BoscaliSummer = new LargeMod(
+            id: "boscali",
+            displayName: "Boscali Summer（波斯卡利之夏）",
+            scopePrefix: "BS:",
+            rootNamePrefix: "Boscali",
+            dataFile: "bs.json",
+            consoleNodePrefix: "AvConsole ",
+            hudWordNodeName: "Word",
+            hudScope: "BS:HUD",
+            eventLogRootName: "BoscaliEventLog",
+            eventLogScope: "BS:EvtLog",
+            pluginGuid: "com.marci.boscalisummer",
+            assemblyHint: "BoscaliSummer");
+
+        /// <summary>全部已登记的大修 mod。新增条目加在这里即可。</summary>
+        internal static readonly LargeMod[] All = { BoscaliSummer };
+
+        internal static LargeMod ById(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < All.Length; i++)
+                if (string.Equals(All[i].Id, id, StringComparison.OrdinalIgnoreCase)) return All[i];
+            return null;
+        }
+
+        /// <summary>是否有任何大修 mod 处于生效状态。</summary>
+        internal static bool AnyActive
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++) if (All[i].Active) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 按**祖先节点名**反查所属大修 mod（只认名字前缀，与旧判据逐字一致：
+        /// 长度 ≥ 7 且以 <c>RootNamePrefix</c> 开头）。
+        /// 返回 null 表示「不是任何一个已登记大修 mod 的 UI」。
+        /// </summary>
+        internal static LargeMod ForNodeName(string nodeName)
+        {
+            if (string.IsNullOrEmpty(nodeName) || nodeName.Length < 7) return null;
+            for (int i = 0; i < All.Length; i++)
+            {
+                string p = All[i].RootNamePrefix;
+                if (p.Length > 0 && nodeName.Length >= p.Length + 2
+                    && nodeName.StartsWith(p, StringComparison.Ordinal))
+                {
+                    return All[i];
+                }
+            }
+            return null;
+        }
+
+        /// <summary>按控制台节点名前缀反查（<c>AvConsole WMC</c> 之类）。</summary>
+        internal static LargeMod ForConsoleNodeName(string nodeName)
+        {
+            if (string.IsNullOrEmpty(nodeName)) return null;
+            for (int i = 0; i < All.Length; i++)
+            {
+                string p = All[i].ConsoleNodePrefix;
+                if (p.Length > 0 && nodeName.Length > p.Length
+                    && nodeName.StartsWith(p, StringComparison.Ordinal))
+                {
+                    return All[i];
+                }
+            }
+            return null;
+        }
+
+        /// <summary>按作用域名反查（<c>BS:HUD</c> → Boscali Summer）。</summary>
+        internal static LargeMod ForScope(string scope)
+        {
+            if (string.IsNullOrEmpty(scope)) return null;
+            for (int i = 0; i < All.Length; i++)
+            {
+                string p = All[i].ScopePrefix;
+                if (p.Length > 0 && scope.Length > p.Length
+                    && scope.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                {
+                    return All[i];
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// <c>scopes/</c> 下这个文件名是否该被载入。
+        ///
+        /// <para>未安装 / 用户关掉的大修 mod ⇒ 它的专用文件**整个不读**。
+        /// 这是「没装 mod 的玩家不为它付钱」在数据侧的唯一有效做法
+        /// （加载器按键前缀分流、不看文件归属，所以只搬文件不改加载器等于白搬）。</para>
+        /// </summary>
+        internal static bool ShouldLoadDataFile(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return true;
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (string.Equals(All[i].DataFile, fileName, StringComparison.OrdinalIgnoreCase))
+                    return All[i].Active;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 检测某个大修 mod 是否已安装。
+        ///
+        /// <para><b>两条判据，先准后宽。</b>
+        /// ① BepInEx 的插件 GUID 列表里有它 —— 权威；
+        /// ② 已加载程序集里出现名字片段（<c>AssemblyHint</c>）—— 兜底，
+        /// 用于插件以非标准方式注册、或 GUID 改版的情况。</para>
+        ///
+        /// <para>判「没装」的后果只是少翻一个 mod 的词，判「装了」的后果只是多付一份词表成本，
+        /// 所以这里宁可放宽：任一判据成立即算装了。</para>
+        /// </summary>
+        internal static bool DetectInstalled(LargeMod mod)
+        {
+            if (mod == null) return false;
+            if (mod.Installed) return true;          // 已确认过，不必反复探测
+
+            if (IsPluginGuidLoaded(mod.PluginGuid)) return true;
+
+            if (!string.IsNullOrEmpty(mod.AssemblyHint))
+            {
+                try
+                {
+                    System.Reflection.Assembly[] asms = AppDomain.CurrentDomain.GetAssemblies();
+                    for (int i = 0; i < asms.Length; i++)
+                    {
+                        string n = asms[i].GetName().Name;
+                        if (n != null && n.IndexOf(mod.AssemblyHint, StringComparison.OrdinalIgnoreCase) >= 0)
+                            return true;
+                    }
+                }
+                catch
+                {
+                    // 枚举程序集失败：当作未安装（保守），下次重载会再探一次。
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 查 BepInEx 的已加载插件表里有没有这个 GUID。
+        ///
+        /// <para><b>用反射而不是直接引用 <c>BepInEx.Bootstrap.Chainloader</c>。</b>
+        /// 本类会被离线测试台（<c>tools/_excl_test</c>）以源码方式编译，
+        /// 那个工程没有引用 BepInEx；直接引用会让测试台编译不过。
+        /// 反射只在这里调用一次（每个 mod 一次），开销可以忽略。</para>
+        /// </summary>
+        private static bool IsPluginGuidLoaded(string guid)
+        {
+            if (string.IsNullOrEmpty(guid)) return false;
+            try
+            {
+                Type chainloader = Type.GetType(
+                    "BepInEx.Bootstrap.Chainloader, BepInEx", throwOnError: false);
+                if (chainloader == null) return false;
+
+                System.Reflection.PropertyInfo infosProp =
+                    chainloader.GetProperty("PluginInfos", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                object infos = infosProp != null ? infosProp.GetValue(null, null) : null;
+                if (infos == null) return false;
+
+                var dict = infos as System.Collections.IDictionary;
+                if (dict != null)
+                {
+                    foreach (object key in dict.Keys)
+                    {
+                        string k = key as string;
+                        if (k != null && string.Equals(k, guid, StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    return false;
+                }
+
+                // 不是 IDictionary 时退到 IEnumerable + 反射取 Key。
+                var enumerable = infos as System.Collections.IEnumerable;
+                if (enumerable == null) return false;
+                foreach (object kv in enumerable)
+                {
+                    if (kv == null) continue;
+                    System.Reflection.PropertyInfo kp = kv.GetType().GetProperty("Key");
+                    if (kp == null) continue;
+                    string k = kp.GetValue(kv, null) as string;
+                    if (k != null && string.Equals(k, guid, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            catch
+            {
+                // Chainloader 尚未初始化（早期调用）—— 落到程序集判据。
+            }
+            return false;
+        }
+
+        /// <summary>给日志与窗口用的一行状态。</summary>
+        internal static string Describe()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < All.Length; i++)
+            {
+                LargeMod m = All[i];
+                if (sb.Length > 0) sb.Append("；");
+                sb.Append(m.DisplayName).Append('：');
+                if (!m.Installed) sb.Append("未检测到");
+                else sb.Append(m.Enabled ? "已启用" : "已关闭（不翻译）");
+            }
+            return sb.ToString();
+        }
+    }
+}
