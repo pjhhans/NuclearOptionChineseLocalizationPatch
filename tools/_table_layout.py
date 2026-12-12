@@ -137,6 +137,10 @@ SCOPE_GROUPS = {
         # 登记在这里只是让「未归类作用域」的提示别再点名。
         "BS:EvtLog", "BS:Line", "BS:State", "BS:Offer", "BS:Meta",
         "BS:Rank", "BS:DossierRole", "BS:Detail", "BS:Plate2",
+        # 2026-12-12 补录：战略指挥 / 战争内阁 / 气象 / 电台面板（0.2.17.3 新增界面）实机采集到的新域。
+        # 同样自带 BS: 前缀，登记只为消掉「未归类作用域」提示并让文档口径完整。
+        "BS:Readout", "BS:Row0", "BS:Summary", "BS:Top", "BS:Unit",
+        "BS:Channel", "BS:Boot",
     ],
     "units": [
         "AircraftName", "AircraftRank", "CounterMeasureName", "countermeasureName",
