@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -56,6 +56,8 @@ namespace NuclearOptionChineseLocalizationPatch
 
             Settings = new ModSettings(Config);
             Log.Verbose = Settings.VerboseLogging.Value;
+            Settings.ApplyLargeMods();
+            Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
 
             Table = new LocalizationTable();
             Exclusions = new ExclusionRules();
@@ -119,6 +121,11 @@ namespace NuclearOptionChineseLocalizationPatch
                 return;
             }
 
+            // 大修 mod 的「装没装 / 开没开」必须在读词表**之前**确定 —— 加载器据此决定
+            // 是否载入该 mod 的专用数据文件（bs.json 之类）。
+            Settings.ApplyLargeMods();
+            Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
+
             bool tableOk = Table.Load(PluginPaths.BaseDir);
             Exclusions.LoadFile(PluginPaths.ExclusionsFile);
             Localizer.ClearCache();
@@ -144,6 +151,8 @@ namespace NuclearOptionChineseLocalizationPatch
                 $"模板指纹 {Table.TemplateFingerprintCount} 条（回落匹配用）；" +
                 $"排除名单 scopes {Exclusions.ScopeCount} / terms {Exclusions.TermCount} / texts {Exclusions.TextCount}" +
                 (initial ? "" : "（热重载）"));
+            Log.Info("大修 mod：" + Core.LargeMods.Describe()
+                     + (Core.LargeMods.AnyActive ? "" : "（全部不生效 —— 与未装本插件的大修 mod 词条等价）"));
         }
 
         /// <summary>热重载入口，供逐帧宿主的（可选）直接热键调用。</summary>
