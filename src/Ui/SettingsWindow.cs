@@ -235,6 +235,9 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             {
                 LocalizationPlugin.MissLog?.Clear();
                 LocalizationPlugin.MissLog?.Flush();
+                // 入口缓存里存着「不改写」的结果，不清的话后续同一文本不会再次走到
+                // Record，清空后的清单会一直空着，直到缓存自然淘汰。
+                LocalizationPlugin.Localizer?.ClearCache();
                 Log.Info("漏译记录已清空并重写。");
             }
 
@@ -333,6 +336,10 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                 if (recording != missLog.Recording)
                 {
                     missLog.Recording = recording;
+                    // 入口缓存在 Recording 打开之前已经把「没翻出来」的文本也缓存了；
+                    // 不在这里清一次，本次会话新开启「累积漏译」后就再也记不到这些文本
+                    // （旧实现漏的是模板/作用域路径，入口缓存上线后连所有短句都会中招）。
+                    if (recording && localizer != null) localizer.ClearCache();
                     // ★ 必须写回配置。以前只改内存，于是出现一个很难查的陷阱：
                     //   配置文件里是 true 时，用户在窗口里关掉只是「本次会话不记」，
                     //   重启后照样恢复成 true —— 而界面上「默认关」的说法让他以为已经关掉了。

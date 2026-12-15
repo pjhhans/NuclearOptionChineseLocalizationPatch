@@ -144,6 +144,11 @@ namespace NuclearOptionChineseLocalizationPatch
             }
 
             RuntimeStatus.LastReloadDetail = initial ? "启动载入成功" : "热重载成功";
+
+            // 字体图集预热：把词表里用到的汉字分批灌进 TMP 动态图集。
+            // 不预热的话，某个字**第一次**要显示时才会现场光栅化 + 上传纹理，
+            // 一批新字集中出现（菜单展开）就是几百毫秒的停顿（2026-12-14 实机）。
+            Resources.CjkFontPrewarm.Begin(Table.EnumerateValues());
             Log.Info(
                 $"词表已载入：共 {Table.TotalEntryCount} 条（大小写重复键已合并）—— 通用 {Table.GlobalCount} / 模板 {Table.TemplateCount} / " +
                 $"片段 {Table.FragmentCount} / 作用域词条 {Table.ScopedEntryCount}（{Table.ScopeCount} 个作用域）；" +

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -28,8 +28,27 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         private readonly ExclusionRules _exclusions;
         private readonly MissLog _missLog;
 
-        /// <summary>文本 → 结果。命中过作用域的文本不会走到这里，所以可以只按文本做键。</summary>
+        /// <summary>
+        /// 文本 → 整条流水线的最终结果（空作用域）。非空作用域单独分桶，见 <see cref="_scopedCaches"/>。
+        ///
+        /// <para><b>2026-12-15：缓存改为「入口即查、按作用域分桶」。</b>旧实现把缓存查表放在
+        /// 模板查询与作用域查表<b>之后</b>，而且只按文本做键；结果是每次「缓存命中」仍要
+        /// 重跑整遍 <c>IsExcluded</c> / <c>IsKeptTerm</c> / <c>TryGetTemplate</c>（含正则
+        /// <c>[ \\t]+</c> 归一化）/ <c>LookupScoped</c>，只省掉最后一步 <c>LocalizeCore</c>。
+        /// 离线语料上热态 3.84 µs/次里，模板 44.7% + 作用域 14.8% + 核心 1.9% 都是可省的
+        /// —— 那些步骤对同一个 (scope, text) 是纯函数，表不变时结果必然相同。</para>
+        ///
+        /// <para>这行文本与作用域共同决定结果（同一串英文在不同 scope 可能有不同译文），
+        /// 所以缓存键必须带作用域；空作用域继续用这个单桶字典，非空作用域用嵌套字典，
+        /// 避免每次查询拼接字符串。</para>
+        /// </summary>
         private readonly Dictionary<string, string> _cache = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>非空作用域的文本 → 最终结果；上限与 <see cref="_cache"/> 共用。</summary>
+        private readonly Dictionary<string, Dictionary<string, string>> _scopedCaches =
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+        private int _scopedCacheEntries;
 
         private int _cacheLimit = 20000;
 
@@ -37,7 +56,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         internal long PassThroughCount { get; private set; }
         internal long MissCount { get; private set; }
         internal long HitCount { get; private set; }
-        internal int CacheCount => _cache.Count;
+        internal int CacheCount => _cache.Count + _scopedCacheEntries;
 
         /// <summary>
         /// 是否记录「最近命中（原文 → 译文）」滚动列表，供 F11 窗口的诊断区显示。
@@ -122,12 +141,50 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             _missLog = missLog;
         }
 
-        internal void ClearCache() => _cache.Clear();
+        internal void ClearCache()
+        {
+            _cache.Clear();
+            _scopedCaches.Clear();
+            _scopedCacheEntries = 0;
+        }
 
         internal void SetCacheLimit(int limit)
         {
             _cacheLimit = limit < 0 ? 0 : limit;
-            if (_cacheLimit == 0) _cache.Clear();
+            if (_cacheLimit == 0) ClearCache();
+        }
+
+        /// <summary>入口缓存查询：同一个 (scope, text) 上次的最终结果。只在 Enabled=true 的路径调用。</summary>
+        private bool TryGetCached(string text, string scope, out string cached)
+        {
+            if (string.IsNullOrEmpty(scope)) return _cache.TryGetValue(text, out cached);
+
+            Dictionary<string, string> bucket;
+            if (_scopedCaches.TryGetValue(scope, out bucket) && bucket.TryGetValue(text, out cached))
+                return true;
+            cached = null;
+            return false;
+        }
+
+        private void StoreCached(string text, string scope, string result)
+        {
+            if (_cacheLimit <= 0) return;
+            if (CacheCount >= _cacheLimit) ClearCache();
+
+            if (string.IsNullOrEmpty(scope))
+            {
+                _cache[text] = result;
+                return;
+            }
+
+            Dictionary<string, string> bucket;
+            if (!_scopedCaches.TryGetValue(scope, out bucket))
+            {
+                bucket = new Dictionary<string, string>(StringComparer.Ordinal);
+                _scopedCaches[scope] = bucket;
+            }
+            if (!bucket.ContainsKey(text)) _scopedCacheEntries++;
+            bucket[text] = result;
         }
 
         // ================================================================== 主入口
@@ -282,7 +339,33 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             return "\"" + s.Replace("\n", "\\n").Replace("\t", "\\t") + "\"";
         }
 
+        /// <summary>
+        /// 入口缓存包装。只缓存**Enabled=true** 的结果；关闭翻译那条路径仍按原顺序
+        /// 走「排除 → 规范化 → Restore」，不能拿启用时缓存的译文/原文来回答。
+        ///
+        /// <para>缓存命中发生在模板、术语、名单、作用域查询之前 —— 这些步骤对同一
+        /// (scope, text) 是纯函数（表/名单一旦变化，ReloadData / SetEnabled 会调用
+        /// <see cref="ClearCache"/>），重复计算它们正是热路径的主要成本。</para>
+        ///
+        /// <para>只缓存含字母或含汉字的文本。纯数字/符号读数是逐帧变化的一次性串
+        /// （`123`、`45.6`、`+2.1`），缓存它们只会把真正会复用的条目挤出上限；
+        /// 它们本来就会在后面的「不含 ASCII 字母」快速路径上直接返回。</para>
+        /// </summary>
         private string LocalizeInner(string text, string scope)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (!Enabled) return LocalizeInnerCore(text, scope);
+
+            string cached;
+            if (TryGetCached(text, scope, out cached)) return cached;
+
+            string result = LocalizeInnerCore(text, scope);
+            if (HasAsciiLetter(text) || HasChinese(text)) StoreCached(text, scope, result);
+            return result;
+        }
+
+        /// <summary>旧 <c>LocalizeInner</c> 本体；缓存由外层 <see cref="LocalizeInner"/> 负责。</summary>
+        private string LocalizeInnerCore(string text, string scope)
         {
             if (string.IsNullOrEmpty(text)) return text;
 
@@ -363,23 +446,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 }
             }
 
-            // 「核心 + 缓存」段：缓存命中时只量一次字典查表，未命中时把主体流水线整段计入。
+            // 「核心」段：只包主体流水线；入口缓存已在包装层短路。
             long probeCore = PerfProbe.Begin();
 
-            string cached;
-            if (_cache.TryGetValue(text, out cached))
-            {
-                PerfProbe.End(PerfProbe.Seg.Core, probeCore);
-                return cached;
-            }
-
             string result = LocalizeCore(text, scope);
-
-            if (_cacheLimit > 0)
-            {
-                if (_cache.Count >= _cacheLimit) _cache.Clear();
-                _cache[text] = result;
-            }
             PerfProbe.End(PerfProbe.Seg.Core, probeCore);
             return result;
         }

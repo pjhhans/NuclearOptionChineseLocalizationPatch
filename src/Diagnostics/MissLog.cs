@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -71,6 +71,13 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
         internal void Record(string fragment, string scope)
         {
             if (string.IsNullOrEmpty(fragment)) return;
+
+            // 经 HudLineTranslator 兜底翻译的行不是漏译。TryLocalize 先问 Localizer，规则
+            // 在其后才跑；假阳性在记录时就已写下（2026-12-15 复测：BS:HUD 的 78 条里
+            // 大部分是 NET   SOLO / STORES 5 STN / NAV   AGRAPOL 等规则已覆盖的完整行）。
+            // 在记录侧滤掉，避免「界面已经中文、missing.json 却还在」的噪声。
+            if (scope == Core.LargeMods.BoscaliSummer.HudScope
+                && Core.HudLineTranslator.TryTranslate(fragment, out string _)) return;
 
             string key = string.IsNullOrEmpty(scope) ? fragment : "[" + scope + "]" + fragment;
 

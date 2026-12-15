@@ -37,16 +37,61 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         [HarmonyPrefix]
         internal static void TextSetterPrefix(TMP_Text __instance, ref string value)
         {
+            DiagnoseRing("text.setter", __instance, value);
+            string original = value;
             string translated;
-            if (PatchHelpers.TryLocalize(value, __instance, out translated)) value = translated;
+            // 慢翻译诊断：No-alloc 时间戳。Stopwatch.StartNew() 会每次 set_text 分配一个对象，
+            // 这是 2026-12-14 为查卡顿加的，属于热路径上只有诊断用途的分配，已去掉。
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool hit = PatchHelpers.TryLocalize(value, __instance, out translated);
+            long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
+                             / System.Diagnostics.Stopwatch.Frequency;
+            if (hit) value = translated;
+            ReportSlowTranslate("text.setter", original, elapsedMs, hit);
+        }
+
+        /// <summary>
+        /// 翻译耗时诊断：单次超过 50ms 就记一条。
+        ///
+        /// <para>2026-12-14：实机卡顿日志显示 <c>本帧 1939.3 ms</c>，而插件的三个逐帧作业
+        /// 合计只占 0.02ms。需要确定这 2 秒到底在不在翻译里 ——
+        /// 在，就是查表/字体；不在，就是游戏或 mod 自己的加载开销，与汉化无关。</para>
+        /// </summary>
+        private static void ReportSlowTranslate(string path, string original, long ms, bool hit)
+        {
+            if (ms < 50) return;
+            string head = original == null ? "" : (original.Length > 40 ? original.Substring(0, 40) : original);
+            Diagnostics.Log.Info("[慢翻译] " + path + "  " + ms + " ms  命中=" + (hit ? "是" : "否")
+                                 + "  原文=" + head);
         }
 
         [HarmonyPatch(typeof(TMP_Text), "SetText", typeof(string), typeof(bool))]
         [HarmonyPrefix]
         internal static void SetTextPrefix(TMP_Text __instance, ref string sourceText)
         {
+            DiagnoseRing("SetText(string)", __instance, sourceText);
+            string original = sourceText;
             string translated;
-            if (PatchHelpers.TryLocalize(sourceText, __instance, out translated)) sourceText = translated;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool hit = PatchHelpers.TryLocalize(sourceText, __instance, out translated);
+            long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
+                             / System.Diagnostics.Stopwatch.Frequency;
+            if (hit) sourceText = translated;
+            ReportSlowTranslate("SetText", original, elapsedMs, hit);
+        }
+
+        /// <summary>环形菜单两项（武器/通讯）专用的写入路径诊断，其余文本零开销。</summary>
+        private static void DiagnoseRing(string path, TMP_Text inst, string text)
+        {
+            if (!Diagnostics.ScopeProbe.Enabled) return;
+            if (text == null || text.Length > 12) return;
+            if (!Diagnostics.ScopeProbe.IsRingKeyword(text)) return;
+            Diagnostics.ScopeProbe.NoteRingDiag(
+                path, text,
+                PatchHelpers.DebugScopeOf(inst),
+                PatchHelpers.IsLargeModUi(inst),
+                PatchHelpers.IsHudWord(inst),
+                PatchHelpers.DebugChainOf(inst));
         }
 
         /// <summary>
@@ -113,7 +158,41 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         {
             if (sourceText == null || length <= 0 || length > MaxHudWord) return;
             if (start < 0 || start + length > sourceText.Length) return;
-            if (!PatchHelpers.IsHudWord(__instance)) return;
+
+            // 环形菜单诊断：记录这条路径与当时的判定结果。
+            if (Diagnostics.ScopeProbe.Enabled && length <= 12)
+            {
+                string probe = new string(sourceText, start, length);
+                if (Diagnostics.ScopeProbe.IsRingKeyword(probe))
+                {
+                    Diagnostics.ScopeProbe.NoteRingDiag(
+                        "SetCharArray", probe,
+                        PatchHelpers.DebugScopeOf(__instance),
+                        PatchHelpers.IsLargeModUi(__instance),
+                        PatchHelpers.IsHudWord(__instance));
+                }
+            }
+
+            // ★ 2026-12-14：作用面从「只认 HUD 标签池」放宽到「HUD 标签池 + 大修 mod 界面」。
+            //   实机症状：环形菜单的项第一次悬停后要**等约 1 秒**才出中文 ——
+            //   1 秒正是兜底扫描的默认间隔，说明这些文本根本没经过我们的补丁，
+            //   只能靠扫描去捞。原因就是原来这一行：
+            //       if (!PatchHelpers.IsHudWord(__instance)) return;
+            //   BS 的环形菜单用 SetCharArray 写文本，却不在 `Word` 标签池子树里，
+            //   于是被这条守卫整批挡掉。
+            //   本体界面的 SetCharArray 仍然不碰（它们按英文宽度排好，动了会错位）。
+            bool hudWord = PatchHelpers.IsHudWord(__instance);
+            if (!hudWord && !PatchHelpers.IsLargeModUi(__instance))
+            {
+                // ★ 守卫也不能一票否决。`IsHudWord` / `IsLargeModUi` 都走 ModOf，
+                //   而环形菜单的控件是**悬停即时创建**的：第一次写文本时父链还没挂好，
+                //   两个判定都返回 false，于是这一行直接 return —— 比 TryLocalize 更早，
+                //   连「失败后重试」都轮不到，只能等兜底扫描（约 1 秒）。
+                //   实测 2026-12-14：`武器`/`通讯` 两项始终慢一拍，其余项已修好。
+                //   这里补一次重试登记：下一帧父链就绪后，守卫放行、文本当场翻成中文。
+                PatchHelpers.RequestOneRetry(__instance);
+                return;
+            }
 
             string original = new string(sourceText, start, length);
 
@@ -140,17 +219,22 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             if (translated.IndexOf('<') >= 0)
                 translated = Core.TokenPatterns.Tag.Replace(translated, string.Empty);
 
-            if (!FitHudWord(__instance, original, translated, out float targetSize))
+            // 等宽格子只在 HUD 标签池里存在；非 HUD 的 mod 文本按普通 TMP 排版，
+            // 再做格子宽度检查会把本来能显示的译文误判成「放不下」而丢弃。
+            if (hudWord)
             {
-                PatchHelpers.ReportHudTooWide(lookup, translated);
-                return;
-            }
-            // 字号只在需要时写：缩小或恢复各一次 setter，其余帧不动。
-            if (!UnityEngine.Mathf.Approximately(__instance.fontSize, targetSize))
-            {
-                _sizeGuard = true;
-                __instance.fontSize = targetSize;
-                _sizeGuard = false;
+                if (!FitHudWord(__instance, original, translated, out float targetSize))
+                {
+                    PatchHelpers.ReportHudTooWide(lookup, translated);
+                    return;
+                }
+                // 字号只在需要时写：缩小或恢复各一次 setter，其余帧不动。
+                if (!UnityEngine.Mathf.Approximately(__instance.fontSize, targetSize))
+                {
+                    _sizeGuard = true;
+                    __instance.fontSize = targetSize;
+                    _sizeGuard = false;
+                }
             }
 
             char[] buffer = translated.ToCharArray();

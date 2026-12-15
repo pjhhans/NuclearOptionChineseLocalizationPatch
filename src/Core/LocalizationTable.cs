@@ -142,6 +142,33 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         private int _minTemplateKeyLength = int.MaxValue;
 
         internal int GlobalCount => _global.Count;
+
+        /// <summary>
+        /// 枚举全部译文（供字体预热收集汉字用）。
+        ///
+        /// <para>字体是动态图集：某个汉字**第一次**要显示时，TMP 才去光栅化字形、写图集、
+        /// 上传纹理 —— 几百毫秒的卡顿就发生在那一刻。启动后先把词表里所有译文扫一遍、
+        /// 把用到的汉字分批灌进图集，首次显示就不会卡（见 <c>CjkFontPrewarm</c>）。</para>
+        /// </summary>
+        internal IEnumerable<string> EnumerateValues()
+        {
+            foreach (string v in _global.Values)
+            {
+                if (!string.IsNullOrEmpty(v)) yield return v;
+            }
+            foreach (string v in _templates.Values)
+            {
+                if (!string.IsNullOrEmpty(v)) yield return v;
+            }
+            foreach (Dictionary<string, string> dict in _scoped.Values)
+            {
+                foreach (string v in dict.Values)
+                {
+                    if (!string.IsNullOrEmpty(v)) yield return v;
+                }
+            }
+        }
+
         /// <summary>
         /// 模板条数：精确模板 + 参数化模板（<c>{#}</c>）。
         /// 两者只是索引不同，都是真实存在于词表、也真能命中的键，计数必须一并算上。

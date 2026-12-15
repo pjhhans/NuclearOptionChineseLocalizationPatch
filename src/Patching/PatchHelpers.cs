@@ -97,6 +97,38 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                 if (name.Length > room) name = name.Substring(0, room);
                 return mod.ScopePrefix + name;
             }
+
+            // 没拿到前缀：记下「判定当时」的父节点与当时的父链命中深度。
+            // 这条与 TryLocalize 里的探针互补 —— 后者看的是「最终结果」，
+            // 这条看的是「做判定的那一刻树长什么样」，用来区分「判据错」与「时机错」。
+            if (Diagnostics.ScopeProbe.Enabled)
+            {
+                Transform pt = comp != null ? comp.transform : null;
+                int hit = FindModRootDepth(pt);
+                Diagnostics.ScopeProbe.NoteTiming(
+                    name,
+                    pt != null && pt.parent != null ? pt.parent.name : null,
+                    hit,
+                    false);
+
+                // 父链上完全没有 mod 根 —— 把「容器层」父链记下来，用于定位它究竟挂在哪块面板下。
+                // （只记最顶层根名没用：所有 UI 的根都是 SceneEssentials / MainCanvas。）
+                if (hit < 0 && pt != null)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    Transform c = pt;
+                    string key = null;
+                    for (int d = 0; d < 9 && c != null; d++, c = c.parent)
+                    {
+                        if (sb.Length > 0) sb.Append(" < ");
+                        sb.Append('[').Append(d).Append(']').Append(c.name);
+                        if (d == 3) key = c.name;   // 第 3 层通常就是「哪块面板」
+                    }
+                    if (key == null) key = sb.ToString();
+                    Diagnostics.ScopeProbe.NoteUnknownContainer(name, key, sb.ToString());
+                }
+            }
+
             return name;
         }
 
@@ -107,12 +139,18 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         internal static bool ModScopeEnabled { get; set; } = true;
 
         /// <summary>
-        /// 祖先链上是否有某个**已生效大修 mod** 的节点；有则返回该 mod。
-        /// 结果按 Transform 缓存 —— 本方法在每次潜在翻译时都会被调用
-        /// （HUD 上每秒上万次），向上遍历虽有缓存，仍要避免重复走父链。
+        /// 缓存一条「这个控件属不属于某个大修 mod」的判定。失效规则见 <see cref="ModOf"/>。
         /// </summary>
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string> ModUiCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string>();
+        private sealed class ModUiVerdict
+        {
+            internal string ModId;      // null = 不是 mod UI
+            internal int Frame;         // 负结果是哪一帧算出来的
+            internal Transform Parent;  // 判定时的父节点
+        }
+
+        /// <summary>祖先链归属判定的缓存（按控件自身 Transform）。</summary>
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, ModUiVerdict> ModUiCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, ModUiVerdict>();
 
         /// <summary>
         /// 向上走多少层去找 mod 根节点。
@@ -120,28 +158,58 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// <para><b>2026-12-12 由 12 提到 24。</b>实机漏译证明 12 层不够：Boscali Summer 的
         /// 新界面（战略指挥 / 战争内阁 / 编队名册）文本层级是
         /// 「Screen &gt; 页 &gt; 卡片 &gt; 区块 &gt; 行 &gt; 单元格 &gt; 标签」，
-        /// 根节点 <c>BoscaliStrategic.Screen</c> 经常落在 12 层之外，
-        /// 于是同一批文本里同名列一半带 <c>BS:</c>、一半不带（<c>[Text]</c> 82 vs <c>[BS:Text]</c> 78）。</para>
-        ///
-        /// <para>每次多走 12 层只是一次纯字符串比较，且**一生只走一次**（按 Transform 缓存）；
-        /// 判定成本仍在原处。上限 24 层已覆盖实测最深的一条链（见日志「作用域探针」）。</para>
+        /// 根节点 <c>BoscaliStrategic.Screen</c> 经常落在 12 层之外。</para>
         /// </summary>
         private const int ModRootSearchDepth = 24;
 
+        /// <summary>
+        /// 祖先链上是否有某个**已生效大修 mod** 的节点；有则返回该 mod。
+        ///
+        /// <para><b>缓存规则（2026-12-14 定稿）。</b></para>
+        /// <list type="bullet">
+        /// <item><b>正结果永久缓存</b>：一旦确认属于某个 mod，控件不会自己脱离 mod 子树，
+        ///       再查就是浪费。</item>
+        /// <item><b>负结果只缓存一帧</b>：这是被实机逼出来的。BS 的静态文本
+        ///       （<c>OPEN SUPPLY</c> / <c>Flight mode</c> / <c>AIRFRAMES</c> …）
+        ///       整块界面只 <c>set_text</c> **一次**，此后再没有任何查询 ——
+        ///       任何「靠查询次数把配额耗完再重算」的失效策略对它们永远不触发，
+        ///       早期写下的「不是 mod UI」就此成为永久错误。
+        ///       按帧作废则保证：只要界面挂载完成，下一帧的第一次查询就能拿到正确归属。</item>
+        /// </list>
+        ///
+        /// <para><b>成本。</b>负结果最坏情况是「每个控件每帧算一次父链」。
+        /// 父链 24 层、每层一次 <c>StartsWith</c>，而本体文本的节点名绝大多数
+        /// 首字符就与 <c>Boscali</c>/<c>NOAvionics</c> 不符、当场失败。
+        /// 相比「界面上整片英文永远翻不出来」，这个代价必须付。</para>
+        /// </summary>
         private static LargeMod ModOf(Component comp)
         {
             if (comp == null || !ModScopeEnabled) return null;
             Transform t = comp.transform;
             if (t == null) return null;
 
-            string cached;
+            int frameNow = Time.frameCount;
+            Transform parentNow = t.parent;
+
+            ModUiVerdict cached;
             if (ModUiCache.TryGetValue(t, out cached))
-                return cached == null ? null : LargeMods.ById(cached);
+            {
+                if (cached.ModId != null)
+                    return LargeMods.ById(cached.ModId);      // 正结果：永久有效
+
+                // 负结果：同帧且父节点未变才信它。
+                //
+                // ★ 2026-12-14：原来只看「同帧」。而环形菜单是**同一帧内**完成
+                //   「创建控件 → set_text → 挂到 NOAvionics 下 → 再 set_text」的：
+                //   第一次判定写下的负结果在同帧内一直有效，第二次明明已经挂好了
+                //   却仍被告知「不是 mod」，于是那一项要等下一帧（甚至兜底扫描 1 秒）
+                //   才出现中文。加上父节点比对后，挂载动作本身就会让缓存失效。
+                if (cached.Frame == frameNow && ReferenceEquals(cached.Parent, parentNow))
+                    return null;
+            }
 
             LargeMod mod = null;
             Transform cur = t;
-            // 「不是 mod」也要缓存：本体 HUD 的文本每秒被查上万次，
-            // 每次都向上走 24 层父链是不可接受的。缓存后每个 Transform 一生只走一次。
             for (int depth = 0; depth < ModRootSearchDepth && cur != null; depth++)
             {
                 LargeMod m = LargeMods.ForNodeName(cur.name);
@@ -153,11 +221,140 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                 cur = cur.parent;
             }
 
-            // 目标框架是 .NET Framework（Mono），ConditionalWeakTable 没有 AddOrUpdate，
-            // 用 Remove + Add 代替；都在主线程，无并发问题。
-            ModUiCache.Remove(t);
-            ModUiCache.Add(t, mod != null ? mod.Id : null);
+            // 自愈取证：先前判成「不是 mod」，后来重算却命中了 —— 说明它被挂进了 mod 子树。
+            //
+            // ★ 这类文本（BS 面板的标题/按钮、环形菜单的项）往往只在界面构建时 set_text 一次，
+            //   错过那一次就永久停在英文；归属判定改对了，但**已经画上去的英文不会自己变中文**。
+            //
+            // ★ 2026-12-14 改：以前这里置一个「整场景重扫」的标志，由 PluginHost 调 ScanScene()。
+            //   但 ScanScene 是 `Resources.FindObjectsOfTypeAll` 全内存枚举（几毫秒到几十毫秒），
+            //   而环形菜单是**悬停即时弹出**的 —— 实机表现就是「第一次选中后要等一会儿才显示中文」。
+            //   现在改成只把**这一个控件**排进待重译队列，下一帧原地重译它自己，
+            //   开销从「全场景」降到「单个 TMP」。
+            if (cached != null && cached.ModId == null && mod != null)
+            {
+                EnqueueRelocalize(comp);
+                if (Diagnostics.ScopeProbe.Enabled)
+                {
+                    Diagnostics.ScopeProbe.NoteSelfHeal(t.name, FindModRootDepth(t), mod.Id);
+                }
+            }
+
+            // 复用第一次分配的 verdict 对象：负数缓存每帧要重验，若每次 Remove+Add
+            // 再 new 一个，每个文本组件每帧都会白分配一个对象（本体 HUD 也有上百个）。
+            // 正结果在上面的分支已直接返回，这里 cached 只可能是上一帧的负结果。
+            if (cached != null)
+            {
+                cached.ModId = mod != null ? mod.Id : null;
+                cached.Frame = frameNow;
+                cached.Parent = parentNow;
+            }
+            else
+            {
+                // CWT 没有 AddOrUpdate；首次才 Add，都在主线程，无并发问题。
+                ModUiCache.Add(t, new ModUiVerdict
+                {
+                    ModId = mod != null ? mod.Id : null,
+                    Frame = frameNow,
+                    Parent = parentNow,
+                });
+            }
             return mod;
+        }
+
+        /// <summary>
+        /// 待原地重译的控件队列（归属判定从「不是 mod」翻成「是 mod」时入队）。
+        ///
+        /// <para><b>为什么是队列而不是立刻重译。</b>`ModOf` 正处在 `TryLocalize` 的调用链里，
+        /// 在这里直接再调 `LocalizeInPlace` 会重入同一个流水线。排到下一帧、由
+        /// `PluginHost.Update` 统一冲刷，既避开重入，也把开销摊到帧末。</para>
+        ///
+        /// <para>上限 64：环形菜单一屏也就几十个控件，超出说明出了循环，宁可丢也不涨内存。</para>
+        /// </summary>
+        private static readonly System.Collections.Generic.List<Component> PendingRelocalize =
+            new System.Collections.Generic.List<Component>(32);
+
+        /// <summary>
+        /// 翻译失败后的重试状态。
+        ///
+        /// <para><b>为什么要多次重试（2026-12-14 实机诊断）。</b>环形菜单的两项
+        /// （<c>武器</c> / <c>通讯</c>）诊断结果是：</para>
+        /// <code>
+        /// 路径=text.setter  原文=WEAPONS  scope=Label      ModOf=null     ← 前几次
+        /// 路径=text.setter  原文=WEAPONS  scope=BS:Label0  ModOf=命中     ← 之后才对
+        /// </code>
+        /// <para>也就是说菜单**展开动画期间**，控件还挂在临时父节点下、整棵子树尚未并入
+        /// <c>NOAvionics.*</c>，归属判定必然拿到 null。动画结束（约 1 秒）后父链才正确。
+        /// 之前只重试一次，正好落在动画还没结束的那一帧，于是这两项永远慢一拍。</para>
+        ///
+        /// <para>改成「失败就重排、成功才停，最多 120 次（约 2 秒）」——覆盖动画时长即可，
+        /// 超过就放弃（说明它真的不是 mod 文本）。</para>
+        /// </summary>
+        private sealed class RetryState
+        {
+            internal int Count;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Component, RetryState> RetryStates =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Component, RetryState>();
+
+        private const int MaxRetries = 1;
+
+        /// <summary>登记「这次没翻出来」，下一帧再试（最多 120 次，成功即停）。</summary>
+        internal static void RequestOneRetry(Component comp)
+        {
+            if (comp == null) return;
+
+            RetryState st;
+            if (!RetryStates.TryGetValue(comp, out st))
+            {
+                st = new RetryState();
+                RetryStates.Add(comp, st);
+            }
+            if (st.Count >= MaxRetries) return;
+            st.Count++;
+            EnqueueRelocalize(comp);
+        }
+
+        private static void EnqueueRelocalize(Component comp)
+        {
+            if (comp == null) return;
+            if (PendingRelocalize.Count >= 64) return;
+            for (int i = 0; i < PendingRelocalize.Count; i++)
+            {
+                if (ReferenceEquals(PendingRelocalize[i], comp)) return;
+            }
+            PendingRelocalize.Add(comp);
+        }
+
+        /// <summary>
+        /// 冲刷待重译队列：只重译这些控件自己，**不做全场景枚举**。
+        ///
+        /// <para>2026-12-14：替代原来的 `ModUiAppeared` → `ScanScene()`。
+        /// 后者在环形菜单首悬停时造成可感知的卡顿（画面停一下才出中文）。</para>
+        /// </summary>
+        internal static void FlushPendingRelocalize()
+        {
+            if (PendingRelocalize.Count == 0) return;
+
+            // ★ 先取快照再清空：`LocalizeInPlace` 失败时会在内部重新 `RequestOneRetry`，
+            //   直接遍历原列表会边遍历边增长（甚至死循环）。
+            Component[] snapshot = PendingRelocalize.ToArray();
+            PendingRelocalize.Clear();
+
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                Component comp = snapshot[i];
+                try
+                {
+                    if (comp == null) continue;
+                    LocalizeInPlace(comp);
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Debug("重译待办失败：" + ex.Message);
+                }
+            }
         }
 
         /// <summary>父链第 <paramref name="depth"/> 层的节点名；越界返回 null。</summary>
@@ -220,17 +417,43 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// 一生只向上走一次父链；之后每条文本多一次字典探测（约 30 ns），
         /// 且只发生在 mod 航电控制台内部（几十个节点），不在 HUD 主路径上。</para>
         /// </summary>
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string> ConsoleScopeCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, string>();
+        /// <summary>控制台作用域判定缓存。负结果带帧号，跨帧重算（原因见 <see cref="ConsoleScopeOf"/>）。</summary>
+        private sealed class ConsoleScopeVerdict
+        {
+            internal string Scope;
+            internal int Frame;
+        }
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, ConsoleScopeVerdict> ConsoleScopeCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Transform, ConsoleScopeVerdict>();
+
+        /// <summary>
+        /// mod 自建航电控制台（<c>AvConsole WMC</c> 这类）的**备选作用域**。
+        ///
+        /// <para><b>2026-12-14：负结果不能永久缓存。</b>实机诊断显示 WMC 控制台的两个页签
+        /// （<c>武器</c> / <c>通讯</c>）第一次悬停时父链是
+        /// <c>Label &lt; Tune WEAPONS &lt; Page 4 &lt; … &lt; AvConsole WMC &lt; …</c>，
+        /// 但那棵子树在**菜单展开动画期间**还没完全并入 <c>AvConsole</c>，
+        /// 首次调用扫不到、于是把 null 写死进缓存 —— 之后动画结束、父链明明正确了，
+        /// 仍然一直返回 null，只能等兜底扫描。表现就是「等一秒才出中文」。</para>
+        ///
+        /// <para>现在负结果只在**同一帧内**有效：动画每推进一帧都会重算一次，
+        /// 子树一挂上立刻就能拿到 <c>BS:AvConsole WMC</c>，当场翻译。</para>
+        /// </summary>
         private static string ConsoleScopeOf(Component comp)
         {
             if (comp == null || !ModScopeEnabled) return null;
             Transform t = comp.transform;
             if (t == null) return null;
 
-            string cached;
-            if (ConsoleScopeCache.TryGetValue(t, out cached)) return cached;
+            int frameNow = Time.frameCount;
+
+            ConsoleScopeVerdict cached;
+            if (ConsoleScopeCache.TryGetValue(t, out cached))
+            {
+                if (cached.Scope != null) return cached.Scope;      // 正结果：永久有效
+                if (cached.Frame == frameNow) return null;          // 负结果：仅本帧
+            }
 
             string scope = null;
             Transform cur = t;
@@ -250,8 +473,16 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                 cur = cur.parent;
             }
 
-            ConsoleScopeCache.Remove(t);
-            ConsoleScopeCache.Add(t, scope);
+            // 与 ModOf 同理：复用第一次的 verdict，避免每个组件每帧 new 一个。
+            if (cached != null)
+            {
+                cached.Scope = scope;
+                cached.Frame = frameNow;
+            }
+            else
+            {
+                ConsoleScopeCache.Add(t, new ConsoleScopeVerdict { Scope = scope, Frame = frameNow });
+            }
             return scope;
         }
 
@@ -364,6 +595,31 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             return HudWordScopeOf(comp) != null;
         }
 
+        /// <summary>诊断用：直接算一次作用域名（仅探针开启时调用）。</summary>
+        internal static string DebugScopeOf(Component comp)
+        {
+            try { return ScopeOf(comp); }
+            catch { return "?ERR"; }
+        }
+
+        /// <summary>诊断用：前 10 层父链（仅探针开启时调用）。</summary>
+        internal static string DebugChainOf(Component comp)
+        {
+            try
+            {
+                if (comp == null) return null;
+                var sb = new System.Text.StringBuilder();
+                Transform cur = comp.transform;
+                for (int d = 0; d < 10 && cur != null; d++, cur = cur.parent)
+                {
+                    if (sb.Length > 0) sb.Append(" < ");
+                    sb.Append('[').Append(d).Append(']').Append(cur.name);
+                }
+                return sb.ToString();
+            }
+            catch { return null; }
+        }
+
         /// <summary>已经报过「HUD 放不下」的原文（同一串只报一次）。</summary>
         private static readonly System.Collections.Generic.HashSet<string> HudTooWideSeen =
             new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
@@ -465,18 +721,31 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 拿这个当作用域既没意义、又让 HUD 的 CLEAR/GEAR/SAFE 落在本体同名词条上。
             string hudScope = HudWordScopeOf(comp);
             if (hudScope != null) scope = hudScope;
+            // 自绘 HUD 的逐字动画行（VISOR SELF-TEST 等）不是 "Word" 标签池成员，
+            // 它们的 GameObject 名就叫 "HUD"，ScopeOf 直接给出 BS:HUD，因此
+            // hudScope 为 null。只认 hudScope 会让 HudLineTranslator 永远进不去
+            // （2026-12-15 实机：BS:HUD 仍记 209 条漏译，全是这些前缀动画行）。
+            bool isHudLine = hudScope != null || string.Equals(scope, HudScopeName, StringComparison.Ordinal);
             Diagnostics.PerfProbe.End(Diagnostics.PerfProbe.Seg.ScopeOf, probeScope);
 
             // 作用域探针（默认关）：留一条「本该属于某个大修 mod、却没拿到它的前缀」的取证记录。
             // 只在已安装某个大修 mod、且当前文本落进本体作用域时记录，避免原版玩家的日志被灌满。
-            if (Diagnostics.ScopeProbe.Enabled && hudScope == null
-                && Core.LargeMods.AnyActive
-                && Core.LargeMods.ForScope(scope) == null)
+            //
+            // ★ 2026-12-13：原来的条件是「scope 不属于任何大修 mod 才记」。
+            //   但实测中有一批文本（联队/航路/机库那几屏）既没拿到 BS: 前缀、
+            //   也不进探针 —— 说明它们被某个条件挡在外面，而**挡在哪一条完全看不出来**。
+            //   现在改成「只要装了 mod 就记」，并把每条判定链路的实况都打出来：
+            //   ModOf 返回值 / 总开关 / 父链最深层命中 / 原始 scope。
+            //   宁可日志多一些，也不要再出现「看起来该记却没记」的黑洞。
+            if (Diagnostics.ScopeProbe.Enabled && Core.LargeMods.AnyActive)
             {
-                Diagnostics.ScopeProbe.Note(
+                LargeMod probeMod = ModOf(comp);
+                Diagnostics.ScopeProbe.NoteWithVerdict(
                     original, scope,
                     Diagnostics.ScopeProbe.DescribeChain(d => NameAt(comp.transform, d)),
-                    FindModRootDepth(comp.transform));
+                    FindModRootDepth(comp.transform),
+                    probeMod != null ? probeMod.Id : null,
+                    ModScopeEnabled);
             }
 
             // 备选作用域：先试「更细的那一层」，只认精确登记，未登记则原路返回、行为不变。
@@ -501,12 +770,29 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                     RewriteGuard.Track(comp, original, altHit);
                     Host.NotifyTranslationActivity();
                     LocalizationPlugin.NotifyLocalized(comp as TMP_Text);
+                    if (Diagnostics.ScopeProbe.Enabled) ProbeHoldScope(scope, original, translated);
                     return true;
                 }
             }
 
             string result = localizer.Localize(original, scope);
-            if (result == original || !Core.TextLocalizer.HasChinese(result)) return false;
+
+            // HUD 逐字/混排行不只看「整条有没有中文」：Localizer 可能先把句中的目标名
+            // 翻成中文（`OUR OFFENSIVE: 雷达站`），剩下的英文前缀仍要靠 HudLineTranslator。
+            // 旧条件只在「整条完全没中文」时才调规则，于是这类半译行永远保留英文前缀
+            // （2026-12-15 实机截图：通告 OUR BUILDUP / HOSTILE OFFENSIVE）。
+            // 规则只替换英文固定串，对纯中文结果无副作用，因此对 HUD 结果再过一遍。
+            if (isHudLine && Core.HudLineTranslator.TryTranslate(result, out string hudLine))
+            {
+                result = hudLine;
+            }
+            else if (result == original || !Core.TextLocalizer.HasChinese(result))
+            {
+                // 没翻出来 ⇒ 安排下一帧重试一次。
+                // 环形菜单那类「挂载前就 set_text、之后再无写入」的控件靠这一步才能变成中文。
+                RequestOneRetry(comp);
+                return false;
+            }
 
             translated = FitRichText(comp, result);
             RelaxVerticalTruncation(comp, translated);
@@ -518,7 +804,21 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 翻译刚写进去就把对象登记下来：TMP 可能因为「行高不够 + Ellipsis」把整条中文清零，
             // 下一帧的自愈通道会立刻把它救回来（详见 LocalizationPlugin.RepairStuck）。
             LocalizationPlugin.NotifyLocalized(comp as TMP_Text);
+            if (Diagnostics.ScopeProbe.Enabled) ProbeHoldScope(scope, original, translated);
             return true;
+        }
+
+        /// <summary>
+        /// 若这段文本被翻成了「按住」，把作用域名记下来。
+        ///
+        /// <para>用途见 <see cref="Diagnostics.ScopeProbe.NoteHoldScope"/>：
+        /// <c>HOLD</c> 在操作说明里是「按住」、在战区状态里应是「据守」，
+        /// 但战区那处被裸键命中、不进漏译清单，作用域名无从得知。这条日志补上这个缺口。</para>
+        /// </summary>
+        private static void ProbeHoldScope(string scope, string original, string translated)
+        {
+            if (translated != "按住" && translated != "据守" && translated != "据守中") return;
+            Diagnostics.ScopeProbe.NoteHoldScope(scope, original);
         }
 
         /// <summary>

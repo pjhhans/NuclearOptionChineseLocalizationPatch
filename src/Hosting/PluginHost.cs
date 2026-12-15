@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using NuclearOptionChineseLocalizationPatch.Diagnostics;
 using NuclearOptionChineseLocalizationPatch.Ui;
 using UnityEngine;
@@ -133,6 +133,14 @@ namespace NuclearOptionChineseLocalizationPatch.Hosting
             long sweepStart = FrameWatch.Begin();
             LocalizationPlugin.ScanBlankSlice();
             FrameWatch.End(FrameWatch.Job.Sweep, sweepStart);
+
+            // 大修 mod 界面挂载完成 ⇒ 只重译「刚被判定为 mod UI」的那几个控件。
+            // 2026-12-14：原来是整场景 ScanScene()，环形菜单首悬停时会卡一下才出中文，
+            // 改成队列冲刷后开销降到单个控件级别（见 PatchHelpers.FlushPendingRelocalize）。
+            Patching.PatchHelpers.FlushPendingRelocalize();
+
+            // 中文字体图集预热：每帧灌一批汉字。完成后本调用只剩一次静态布尔判断。
+            Resources.CjkFontPrewarm.Tick();
 
             long periodicStart = FrameWatch.Begin();
             HandleScan();

@@ -38,7 +38,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
         internal static bool Enabled;
 
         /// <summary>记录总预算（条）。用尽后不再记录，只累计计数。</summary>
-        private const int Budget = 60;
+        private const int Budget = 400;
 
         /// <summary>父链展示的最大层数（比判定用的深度多走几层，便于看出真正的根）。</summary>
         internal const int ChainDepth = 24;
@@ -58,6 +58,195 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             _seen.Clear();
             _used = 0;
             _total = 0;
+        }
+
+        /// <summary>
+        /// 带「判定实况」的版本：除了父链，还记下 <c>ModOf</c> 当时的**实际返回值**
+        /// 与总开关状态。
+        ///
+        /// <para><b>为什么必须加。</b>2026-12-13 出现过自相矛盾的记录：
+        /// 父链里第 5 层明明有 <c>NOAvionics.PanelDock</c>（深度远小于 24），
+        /// 结论却写「判定深度不足」。只看父链无法区分三种成因 ——
+        /// ① 真的没找到根节点；② 找到了但 <c>LargeMod.Active</c> 为 false（没装/被关）；
+        /// ③ <c>ModScopeEnabled</c> 总开关被关掉。三者的修法完全不同。</para>
+        /// </summary>
+        internal static void NoteWithVerdict(string original, string scope, string chain,
+            int hitDepth, string modId, bool modScopeEnabled)
+        {
+            if (!Enabled) return;
+            _total++;
+            if (_used >= Budget) return;
+            if (original == null) original = string.Empty;
+            string key = scope + "\u0001" + original;
+            if (_seen.Add(key)) _used++;
+
+            string trimmed = original.Length > 50 ? original.Substring(0, 50) + "…" : original;
+            Log.Info("[作用域探针] 「" + trimmed + "」→ [" + scope + "]"
+                     + "  ModOf=" + (modId ?? "null")
+                     + "  总开关=" + (modScopeEnabled ? "开" : "关")
+                     + "  父链最深层命中=" + (hitDepth >= 0 ? hitDepth.ToString() : "无"));
+            Log.Info("[作用域探针]   父链：" + chain);
+        }
+
+        /// <summary>
+        /// 记录「判定当时」的父节点，以及判定之后父节点是否又变了。
+        ///
+        /// <para><b>为什么要记这个。</b>BS 的界面是逐步挂装的：文本控件先在临时根下
+        /// 被 set_text 一次，随后整棵子树才被挂到 NOAvionics.* 下。
+        /// 如果判定发生在挂载之前，那一刻父链上确实没有 mod 根节点 —— 判定是对的，
+        /// 问题在**时机**，而不是判据。把它记下来就能把这两者彻底分开。</para>
+        /// </summary>
+        internal static void NoteTiming(string nodeName, string parentName, int hitDepth, bool modHit)
+        {
+            if (!Enabled) return;
+            if (_timingUsed >= 30) return;
+            // 只记「父链上确实有 mod 根节点、却没判成 mod UI」的 —— 那才是异常。
+            // 本体文本（父链根本没有 mod 节点）不记，否则清单瞬间被主菜单淹掉。
+            if (hitDepth < 0) return;
+            string key = nodeName + "\u0001" + (parentName ?? string.Empty);
+            if (!_timingSeen.Add(key)) return;
+            _timingUsed++;
+
+            // ★ 把注册表里每个 mod 的 Enabled / Installed / Active 全打出来。
+            //   「父链有根节点 + ModOf=null」只剩两种可能：
+            //   ① 前缀没匹配上（判据问题） ② 匹配上了但 Active=false（开关/检测问题）。
+            //   不带这组数值，就只能靠猜 —— 前面已经因此绕了四轮。
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < Core.LargeMods.All.Length; i++)
+            {
+                Core.LargeMod m = Core.LargeMods.All[i];
+                if (sb.Length > 0) sb.Append(' ');
+                sb.Append(m.Id).Append("[En=").Append(m.Enabled ? '1' : '0')
+                  .Append(",In=").Append(m.Installed ? '1' : '0')
+                  .Append(",Ac=").Append(m.Active ? '1' : '0').Append(']');
+                sb.Append("(前缀=").Append(string.Join("/", m.RootNamePrefixes ?? new string[0])).Append(')');
+            }
+
+            Log.Info("[作用域探针·时机] 节点=" + nodeName
+                     + "  父节点=" + (parentName ?? "<无>")
+                     + "  父链最深命中=" + hitDepth
+                     + "  ModOf=" + (modHit ? "命中" : "★null")
+                     + "  | " + sb);
+        }
+
+        private static readonly System.Collections.Generic.HashSet<string> _timingSeen =
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        private static int _timingUsed;
+
+        /// <summary>
+        /// 记一条「归属判定自愈」的日志：先前判成「不是 mod UI」，重算时命中了。
+        ///
+        /// <para>这条出现即证明 <c>ModUiCache</c> 的负结果重算机制在起作用，
+        /// 也反证了「控件从未移动、但祖先被挂进 mod 子树」确实是那批文本
+        /// 拿不到 <c>BS:</c> 前缀的真正原因。</para>
+        /// </summary>
+        internal static void NoteSelfHeal(string nodeName, int hitDepth, string modId)
+        {
+            if (!Enabled) return;
+            if (_healUsed >= 40) return;
+            _healUsed++;
+            Log.Info("[作用域探针·自愈] 节点=" + nodeName
+                     + "  先前判为非 mod，重算命中=" + modId
+                     + "  当前父链最深命中=" + hitDepth);
+        }
+
+        private static int _healUsed;
+
+        /// <summary>
+        /// 记一条「父链上找不到任何已登记 mod 根」的文本，附**容器层父链**。
+        ///
+        /// <para><b>为什么要打到容器层，而不是根节点。</b>2026-12-14 第一版只记了整棵树的
+        /// 根名，结果 205 条全是 <c>SceneEssentials</c> / <c>MainCanvas</c> —— 那是**所有** UI 的
+        /// 共同祖先，对定位毫无用处。真正有用的是「这个控件挂在哪块面板下」，
+        /// 也就是父链第 2~6 层那一段有辨识度的名字。</para>
+        ///
+        /// <para>按「第 3 层名字」去重：一屏里的控件通常共享同一块面板，
+        /// 日志量因此稳定在「面板数量」量级。</para>
+        /// </summary>
+        internal static void NoteUnknownContainer(string nodeName, string panelKey, string chain)
+        {
+            if (!Enabled) return;
+            if (string.IsNullOrEmpty(panelKey)) return;
+            if (!_rootsSeen.Add(panelKey)) return;
+            Log.Info("[作用域探针·容器] 关键层=" + panelKey
+                     + "  样本=" + nodeName + "  父链：" + chain);
+        }
+
+        private static readonly System.Collections.Generic.HashSet<string> _rootsSeen =
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>记一条「溢出适配」的结果（字号被自动缩小）。</summary>
+        internal static void NoteOverflowFit(string nodeName, float need, float box, float scale)
+        {
+            if (!Enabled) return;
+            if (_fitUsed >= 30) return;
+            _fitUsed++;
+            Log.Info("[溢出适配] 节点=" + nodeName
+                     + "  需要高=" + need.ToString("F0") + "  控件高=" + box.ToString("F0")
+                     + "  缩放=" + scale.ToString("F2"));
+        }
+
+        private static int _fitUsed;
+
+        /// <summary>
+        /// 记录「某段文本被翻成了『按住』」时的作用域名。
+        ///
+        /// <para>用途：<c>HOLD</c> 在操作说明里是「按住」，在战区状态里应是「据守」。
+        /// 裸键把两处一起包了，而战区那处的控件作用域名未知（它被裸键命中，所以
+        /// 不进漏译清单，也就无从得知）。这条日志把作用域名打出来，就能精确覆盖。</para>
+        /// </summary>
+        internal static void NoteHoldScope(string scope, string original)
+        {
+            if (!_holdScopes.Add(scope + "\u0001" + original)) return;
+            Log.Info("[按住来源] scope=" + scope + "  原文=" + original);
+        }
+
+        private static readonly System.Collections.Generic.HashSet<string> _holdScopes =
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// 环形菜单两项（武器 / 通讯）专用诊断：记录它们经过的**写入路径**与判定结果。
+        ///
+        /// <para>这两项始终慢一拍，而其它项已正常。盲猜路径（text setter / SetCharArray /
+        /// SetText）已经错了两轮，这里把实际走过的补丁点名、作用域、ModOf 结果全部打出来，
+        /// 一次定位。</para>
+        /// </summary>
+        internal static void NoteRingDiag(string path, string original, string scope,
+            bool modHit, bool hudHit, string chain = null)
+        {
+            if (!Enabled) return;
+            if (_ringUsed >= 40) return;
+            _ringUsed++;
+            Log.Info("[环形诊断] 路径=" + path
+                     + "  原文=" + original
+                     + "  scope=" + scope
+                     + "  ModOf=" + (modHit ? "命中" : "null")
+                     + "  HudWord=" + (hudHit ? "是" : "否"));
+            // 判定失败时才打父链 —— 目的就是找出「动画期间这些控件挂在谁下面」，
+            // 把那个容器名补进 LargeMod.RootNamePrefixes，动画一开始就能正确归属。
+            if (!modHit && !string.IsNullOrEmpty(chain))
+            {
+                Log.Info("[环形诊断]   父链：" + chain);
+            }
+        }
+
+        private static int _ringUsed;
+
+        /// <summary>是否为环形菜单那两个关键字（武器 / 通讯）的原文。</summary>
+        internal static bool IsRingKeyword(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            switch (text)
+            {
+                case "WPN":
+                case "COMM":
+                case "WEAPON":
+                case "WEAPONS":
+                case "COMMS":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>
@@ -120,8 +309,14 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (string.IsNullOrEmpty(chain)) return false;
             for (int i = 0; i < Core.LargeMods.All.Length; i++)
             {
-                string p = Core.LargeMods.All[i].RootNamePrefix;
-                if (!string.IsNullOrEmpty(p) && chain.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                string[] prefixes = Core.LargeMods.All[i].RootNamePrefixes;
+                if (prefixes == null) continue;
+                for (int j = 0; j < prefixes.Length; j++)
+                {
+                    string p = prefixes[j];
+                    if (!string.IsNullOrEmpty(p)
+                        && chain.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                }
             }
             return false;
         }

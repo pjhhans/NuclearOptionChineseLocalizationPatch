@@ -35,8 +35,22 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>作用域前缀，如 <c>"BS:"</c>；代码里不再出现这个字面量。</summary>
         internal readonly string ScopePrefix;
 
-        /// <summary>判定「这棵 UI 属于该 mod」的祖先节点名前缀，如 <c>"Boscali"</c>。</summary>
-        internal readonly string RootNamePrefix;
+        /// <summary>
+        /// 判定「这棵 UI 属于该 mod」的祖先节点名前缀，可以有多个。
+        ///
+        /// <para><b>为什么是多个。</b>实体机取证（2026-12-13）：Boscali Summer 的界面
+        /// 挂在**两套不同的根**下 ——</para>
+        /// <list type="bullet">
+        /// <item><c>BoscaliStrategic.Screen</c> / <c>BoscaliRadio.Screen</c> /
+        ///       <c>BoscaliWeather.Screen</c> / <c>BoscaliMisc.Screen</c> —— 以 `Boscali` 开头；</item>
+        /// <item><c>NOAvionics.Screen</c> / <c>NOAvionics.MapContext</c> /
+        ///       <c>NOAvionics.CursorCue</c> / <c>NOAvionics.MapChrome</c> … —— **不以 `Boscali` 开头**。</item>
+        /// </list>
+        /// <para>而《联队配置》《航路》《机库》《飞行员》《战区》那几屏全在第二套下。
+        /// 只认 <c>Boscali</c> 的判据对它们完全失效，于是这些文本落进本体作用域
+        /// （实测：同一批 929 条漏译里，715 条拿到 <c>BS:</c>、214 条没拿到）。</para>
+        /// </summary>
+        internal readonly string[] RootNamePrefixes;
 
         /// <summary>该 mod 的专用词表文件（<c>data/scopes/</c> 下的文件名）。</summary>
         internal readonly string DataFile;
@@ -95,7 +109,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         internal bool Active { get { return Enabled && Installed; } }
 
         internal LargeMod(
-            string id, string displayName, string scopePrefix, string rootNamePrefix,
+            string id, string displayName, string scopePrefix, string[] rootNamePrefixes,
             string dataFile, string modDirectory,
             string consoleNodePrefix, string hudWordNodeName, string hudScope,
             string eventLogRootName, string eventLogScope,
@@ -104,7 +118,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             Id = id;
             DisplayName = displayName;
             ScopePrefix = scopePrefix;
-            RootNamePrefix = rootNamePrefix;
+            RootNamePrefixes = rootNamePrefixes;
             DataFile = dataFile;
             ModDirectory = modDirectory;
             ConsoleNodePrefix = consoleNodePrefix;
@@ -148,7 +162,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             id: "boscali",
             displayName: "Boscali Summer（波斯卡利之夏）",
             scopePrefix: "BS:",
-            rootNamePrefix: "Boscali",
+            rootNamePrefixes: new[] { "Boscali", "NOAvionics" },
             dataFile: "bs.json",
             modDirectory: "boscali",
             consoleNodePrefix: "AvConsole ",
@@ -181,20 +195,31 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         }
 
         /// <summary>
-        /// 按**祖先节点名**反查所属大修 mod（只认名字前缀，与旧判据逐字一致：
-        /// 长度 ≥ 7 且以 <c>RootNamePrefix</c> 开头）。
-        /// 返回 null 表示「不是任何一个已登记大修 mod 的 UI」。
+        /// 按**祖先节点名**反查所属大修 mod。
+        ///
+        /// <para>判据：节点名长度 ≥ 前缀长度 + 2（避免 <c>Boscali</c> 这种裸前缀误命中），
+        /// 且以该 mod 的**任一**根前缀开头。返回 null 表示「不是任何一个已登记大修 mod 的 UI」。</para>
+        ///
+        /// <para><b>为什么是「任一」而不是单值。</b>实测（2026-12-13）Boscali Summer 的界面
+        /// 挂两套根：<c>Boscali*.Screen</c> 与 <c>NOAvionics.*</c>。只认后者会漏掉
+        /// 联队/航路/机库/飞行员/战区那一整批 —— 它们占该 mod 漏译的 23%（214/929）。</para>
         /// </summary>
         internal static LargeMod ForNodeName(string nodeName)
         {
-            if (string.IsNullOrEmpty(nodeName) || nodeName.Length < 7) return null;
+            if (string.IsNullOrEmpty(nodeName)) return null;
             for (int i = 0; i < All.Length; i++)
             {
-                string p = All[i].RootNamePrefix;
-                if (p.Length > 0 && nodeName.Length >= p.Length + 2
-                    && nodeName.StartsWith(p, StringComparison.Ordinal))
+                string[] prefixes = All[i].RootNamePrefixes;
+                if (prefixes == null) continue;
+                for (int j = 0; j < prefixes.Length; j++)
                 {
-                    return All[i];
+                    string p = prefixes[j];
+                    if (string.IsNullOrEmpty(p)) continue;
+                    if (nodeName.Length >= p.Length + 2
+                        && nodeName.StartsWith(p, StringComparison.Ordinal))
+                    {
+                        return All[i];
+                    }
                 }
             }
             return null;
