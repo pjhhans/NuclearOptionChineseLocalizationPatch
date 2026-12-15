@@ -11,8 +11,8 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | 区块             | 内容                                                         |
 | ---------------- | ------------------------------------------------------------ |
 | **适配游戏版本** | 0.34.6                                                       |
-| **当前插件版本** | v2.2.0                                                       |
-| **词表规模**     | 15337 条（其中 8169 条属大修类mod，默认不载入；关闭时实载 7168 条） |
+| **当前插件版本** | v2.3.0                                                       |
+| **词表规模**     | 17106 条（其中 9824 条属大修类mod，默认不载入；关闭时实载 7282 条） |
 | **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**17 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
@@ -198,7 +198,7 @@ mod 更新后原文若有改动，个别条目可能失效。
 （切换后自动重载词表，立即生效）。
 
 关掉（默认）时：它的词条不再生效、`data/mods/<mod>/` **整个目录不载入**
-（以 Boscali Summer 为例：词表 15337 → **7168** 条）、屏幕上已有的该 mod 中文还原成英文。
+（以 Boscali Summer 为例：词表 17106 → **7282** 条）、屏幕上已有的该 mod 中文还原成英文。
 
 > 为什么默认关：这类大修 mod 的汉化完成度还低 —— **字体错位**（自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）与**语义误译**（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。与其默认开着让你撞见错位与错译，不如交给你看过实际效果再决定。
 
@@ -299,8 +299,10 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   └─ misc.json                              未归类兜底
 ├─ mods/                                       大修 mod 的独立词条目录（按开关整体跳过）
 │   └─ boscali/                              Boscali Summer
-│       ├─ general.json                       普通词条（7533 条）
-│       └─ scopes.json                        作用域词条（BS: 前缀，636 条）
+│       ├─ general.json                       普通词条（7560 条）
+│       ├─ scopes.json                        作用域词条（BS: 前缀，2202 条）
+│       ├─ templates.json                     模板（62 条）
+│       └─ fragments.json                     拼接片段（0 条）
 ├─ exclusions.json                             不翻译 / 保持英文名单
 ├─ force_scopes.json                           强制作用域名单
 ├─ font.ttf                                    中文字体
@@ -368,8 +370,10 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   ├─ scopes/                           作用域词条，按语义域分 7 个文件（原版 + 小 mod）
 │   ├─ mods/                             大修 mod 的独立词条目录（功能边界，按开关整体跳过）
 │   │   └─ boscali/                        Boscali Summer
-│   │       ├─ general.json                  普通词条（7533 条裸键）
-│   │       └─ scopes.json                   作用域词条（BS: 前缀，636 条）
+│   │       ├─ general.json                  普通词条（7560 条裸键）
+│   │       ├─ scopes.json                   作用域词条（BS: 前缀，2202 条）
+│   │       ├─ templates.json                模板（62 条）
+│   │       └─ fragments.json                拼接片段（0 条）
 │   ├─ exclusions.json                   不翻译 / 保持英文名单
 │   ├─ force_scopes.json                 强制作用域名单
 │   └─ fonts/font.ttf                    中文字体
@@ -453,33 +457,35 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 
 | 文件             | 条数 | 收录内容                                     |
 | ---------------- | ----:| -------------------------------------------- |
-| `ui.json`      | 799 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
-| `units.json`   | 142 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
-| `hud.json`     | 97 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
+| `ui.json`      | 819 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
+| `units.json`   | 160 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
+| `hud.json`     | 101 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
 | `world.json`   | 88 | 地图战报：基地与地图标签、击杀战报、HQ 播报                  |
-| `misc.json`    | 98 | **未归类兜底**（见下）                            |
+| `misc.json`    | 164 | **未归类兜底**（见下）                            |
 | `editor.json`  | 39 | 编辑器与多人：任务/涂装编辑器、房间列表、输入设置                |
 | `mission.json` | 33 | 任务目标：任务标题、目标、简报、升级态势                     |
-| 合计             | 1296 | 另有裸键 5351 条不落作用域表（`translation.json`）        |
+| 合计             | 1404 | 另有裸键 5351 条不落作用域表（`translation.json`）        |
 
 **大修 mod 词条**在 `mods/<mod>/`，与上面完全隔离：
 
 | 文件 | 条数 | 说明 |
 | ---- | ----:| ---- |
-| `mods/boscali/general.json` | 7533 | Boscali Summer 的普通词条（**裸键，无 `[Scope]` 前缀**） |
-| `mods/boscali/scopes.json`  | 636  | Boscali Summer 的作用域词条（`BS:` 前缀） |
+| `mods/boscali/general.json` | 7560 | Boscali Summer 的普通词条（**裸键，无 `[Scope]` 前缀**） |
+| `mods/boscali/scopes.json`  | 2202 | Boscali Summer 的作用域词条（`BS:` 前缀） |
+| `mods/boscali/templates.json` | 62 | Boscali Summer 的整段模板 |
+| `mods/boscali/fragments.json` | 0 | 预留（当前为空） |
 
 > **关于历史包袱。** 游戏本体没有 i18n 文件，词表最初是把「界面上见到的英文」连同 mod 文本一起
 > 采集进来的，所以 `translation.json` / `scopes/` 里确实混进了约 50 条来自小 mod 的词条
 > （机型名、武器名等），**目前无法按来源精确区分**。这是历史遗留，不是刻意的设计。
 >
 > 现在新增/大修的 mod 会按 `mods/<mod>/` 独立成目录并隔离（见上表），不再混入原版词表。
-> 已迁出的只有 Boscali Summer —— 它有 7533 条**裸键**没有 `BS:` 前缀、无从按作用域分文件，
-> 只能按目录整体隔离：关掉它时整个目录不载入（词表 15337 → 7168 条），界面上该 mod 的中文也一并还原成英文。
+> 已迁出的只有 Boscali Summer —— 它有 7560 条**裸键**没有 `BS:` 前缀、无从按作用域分文件，
+> 只能按目录整体隔离：关掉它时整个目录不载入（词表 17106 → 7282 条），界面上该 mod 的中文也一并还原成英文。
 > 其余小 mod（Aryx / Eroge / PB-22 等）体积小、更新少，仍留在原版词表里，暂不单独成目录。
 
 > `misc.json` 是代码里的兜底分类（`FALLBACK_CATEGORY`）：某个作用域没进
-> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **34 个**未归类作用域
+> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **223 个**未归类作用域
 > （`Ares` / `Chatter` / `Operations` / `BoscaliSummer` 等，多是 mod 自己的日志与提示）。
 > 它们能翻、但归置不整齐；补一个映射就会自动搬进对应文件。
 

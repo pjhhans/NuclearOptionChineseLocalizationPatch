@@ -11,6 +11,56 @@
 
 ---
 
+## [2.3.0] — 2026-12-15
+
+继续补齐 Boscali Summer 的实机漏译，同时修掉大修界面与自绘 HUD 的若干识别/翻译链路问题。
+词表 15337 → **17106**（Boscali Summer 9824 条，关闭时实载 7282 条）。
+
+### 修复【代码】
+
+- **大修 mod 界面识别补全。** 大修界面有两套根节点：`Boscali*` 与 `NOAvionics*`；
+  只认前者会让联队配置、航路、机库、飞行员、战区等整屏保持英文。现在根前缀可配多个，
+  父链搜索深度 24 层；归属缓存的负结果在父节点变化/下一帧重新判定，避免动画期间尚未
+  挂到 mod 根下的控件被永久判成「非 mod 文本」。
+- **自绘 HUD 的逐字动画翻译。** 新增 `HudLineTranslator`，只在 `BS:HUD` 作用域内
+  按固定前缀规则翻译 `VISOR SELF-TEST`、`WEAPON SAFETY LOCK`、`STABILITY ASSIST`、
+  `NET SOLO`、`STORES … STN`、`FUEL`、`NAV` 等逐帧变化的动画行。修了两个路径问题：
+  节点名直接是 `HUD` 时 `hudScope` 为 null 导致规则永远不执行；以及目标名已先被词表
+  翻成中文、整行已含中文时不会再走 HUD 规则，导致 `OUR OFFENSIVE: 雷达站` 只翻一半。
+- **控制台与环形菜单。** `BS:AvConsole WMC` 补 `WEAPONS` / `COMMS` / `WPN` / `COMM`；
+  `SetCharArray` 从只认 HUD 标签池放宽到 mod 界面，并加入一次性重试队列，修复悬停菜单项
+  要等约 1 秒兜底扫描才变中文的问题。用 `FlushPendingRelocalize` 队列替代每帧全内存
+  `ScanScene`，同时启动时按帧预热 2000+ 个汉字到字体图集，降低首次出现的卡顿。
+- **翻译热路径优化。** 翻译结果缓存提前到名单/术语/模板/作用域查询之前，并按 `(scope, text)`
+  分桶，避免「缓存命中仍重跑一遍模板归一化」；纯数字/符号读数不入池。去掉每次
+  `set_text` 一个 `Stopwatch` 对象的诊断分配，作用域归属判定对象改为原地复用。
+  离线语料：热态 3.84 → 约 0.1 µs/次，分配 3123 → 0 B/次（首次遇到新文本有一次性填充成本）。
+- **漏译记录与开关。** 已被 `HudLineTranslator` 成功翻译的 HUD 行不再写入 `missing.json`；
+  开启「累积漏译」或清空漏译记录时同时清翻译缓存，避免缓存里的未译结果阻止重新记录。
+  `IGS LOW` 的译文改为 `IGS低进近`，消除 HUD 格子宽度告警。
+
+### 数据
+
+- **任务模式描述 130 条**（`MissionDescription`，来自 `BoscaliSummer.dll`）：
+  KING OF THE HILL / SLIPPERY SLOPE / NAVAL WAR / FUZZBALL / HEAVYWEIGHT / WARBOX 等。
+- **战略指挥 / 战争内阁 / FOB 面板。** 资产与行动卡片、分支模块（地面站、
+  跟踪阵列、发射综合设施、观察哨、特战激光照射、小队隐蔽、空中小组、打击小组…）、
+  政治/经济/战争投入等说明文案；大批 `BS:LabelXX` / `BS:Row*` / `BS:Msg` 新编号变体。
+- **预警机与塔台播报。** `BRA … KILOMETRES … METRES …` 参数化抬头，`NEW GROUP / PICTURE /
+HOSTILE GROUP` 的大小写与状态变体，`SAM LAUNCH / DEFEND / MISSILE DEFEATED`，
+  合同提示、`COMMAND COPIES`、友机损失、`TOWER, FIELD UNDER ATTACK…` 等。
+  `FRIENDLY BUILDUP` 等短语的大小写、Row0/Row1/Row2 作用域变体一并补齐。
+- **界面与设置文案。** 通讯/视角/防御页签的 `OPTICS`、`VISOR SCOPE`、`TERRAIN GRID`、
+  `EMCON & LIGHTS`、`TURRET MANUAL`、`AIM THE TURRET YOURSELF`、`landing light`
+  等标签及新编号变体；`InputGridLabel(Clone)` 按键名、`Content Text` 改键提示、
+  `BuyText` 金额/资金；`[BS:Prompt]NO` 改为「否」，`ANSWER` 为「应答」。
+- **字词修订**：`TWR` → 塔台（`T/W` 推力比保留）；`HOLD` 按作用域区分「按住 / 据守」。
+
+### 工具
+
+- `check_data.py` 检查通过（17106 条、14 个文件、布局一致）。
+- 发布包脚本 `make_release_zip.py` 检查通过：无运行期记录/本机路径，版本号三处一致。
+
 ## [2.2.0] — 2026-12-13
 
 把「大修 mod」从通用代码里彻底分离出去，并修掉一个一直存在的隐性缺陷：
