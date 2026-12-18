@@ -1,6 +1,7 @@
 {
   "[Age]No mark": "无标记",
   "[Airframe]CALL UNAVAILABLE": "呼号不可用",
+  "[AltTitle]ALT M": "高度 M",
   "[AoaDLbl]AOA°": "迎角°",
   "[AoaG]AOA  0.0°    G": "迎角  0.0°    过载",
   "[AppName]AltitudeGauge": "高度表",
@@ -157,6 +158,7 @@
   "[HYDA_lbl]HYD A": "液压 A",
   "[HYDB_lbl]HYD B": "液压 B",
   "[Hdg]HDG 000°   M 0.00": "航向 000°   马赫 0.00",
+  "[HdrAlt]ALT M": "高度 M",
   "[HdrTitle]B-1B LANCER": "B-1B 枪骑兵",
   "[HdrTitle]COPILOT VSD BUS SYNC": "副驾驶 VSD 总线同步",
   "[Hdr]DEFENSIVE": "防御",
@@ -300,6 +302,7 @@
   "[RadHdr]N035 AESA RADAR": "N035 有源相控阵雷达",
   "[RadInfo]RNG 80 KM   GS 0 KPH   HDG": "距离 80 公里   地速 0 公里/时   航向",
   "[RadarAlt]RADAR ALT": "雷达高度",
+  "[RadarSub]IAS": "APQ-164 雷达",
   "[RadarTag]APQ-164 RADAR": "APQ-164 雷达",
   "[Range]1–4 OF 8": "1–4 / 共 8",
   "[Range]1–7 OF 7": "1–7 / 共 7",
