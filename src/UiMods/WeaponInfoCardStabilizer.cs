@@ -139,12 +139,19 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             bool infValid = inf.HasValue && imgValid && inf.Value.X >= img.Value.X + img.Value.W - 5f; // 参数须在图片右侧
             bool desBase = des.HasValue && des.Value.W >= 1f;
             bool desValid = desBase && imgValid && des.Value.X >= img.Value.X + img.Value.W - 5f;
+            // 「有没有武器」要看图片区/参数区是否真的激活，不能用这一帧的 rect 宽度反推：
+            // DisplayInfo 切回武器时先 SetActive(true)，LayoutGroup 要下一帧才把宽度从 0 排回来。
+            // 旧逻辑此时把 imgValid=false 当成「无武器」，沿用了无武器状态的全宽居中描述，
+            // 而参数区已经可见 → 长描述横跨参数列（AGM-48 实机错位）。宽度只作为就绪判据。
+            bool imageOpen = imageArea != null && imageArea.gameObject.activeInHierarchy;
+            bool infoOpen = infoArea != null && infoArea.gameObject.activeInHierarchy;
+            bool noWeaponNow = !imageOpen || !infoOpen;
 
             if (!_pinnedInstances.Contains(id))
             {
                 // —— 无武器分支（本体 SetActive(false) 掉图片/参数区）：
                 //     描述独占卡片全宽并居中，右缘仍钳到右侧面板（长描述不再越界）——
-                if (!(imgValid && infValid))
+                if (noWeaponNow)
                 {
                     if (!desBase)
                         return;
@@ -162,7 +169,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 }
 
                 // 新实例：布局稳定前完全不碰几何（原生布局，绝不产生「钉错」）
-                if (!desValid)
+                if (!imgValid || !infValid || !desValid)
                     return;
 
                 var st = new InstState();
@@ -214,11 +221,17 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             }
 
             // —— 已钉实例：模式切换检测 + 每帧回放 ——
-            bool nowNoWeapon = !imgValid || !infValid;
+            bool nowNoWeapon = !imageOpen || !infoOpen;
             _instStates.TryGetValue(id, out InstState cur);
             if (cur != null && cur.NoWeapon != nowNoWeapon)
             {
                 ResetAll(instance); // 无武器↔有武器切换：归还布局，按新模式重新钉死
+                // 不能留到下一帧再重钉：这一帧游戏已经把新区域的 SetActive 切好了，
+                // 旧模式（尤其是无武器全宽居中描述）会与刚显示出来的参数区重叠。
+                // ResetAll 后先把 LayoutGroup 的最终几何排出来，再立即按新模式重走新实例流程；
+                // 否则递归的快照仍是无武器时的全宽矩形，描述会继续横跨参数列。
+                Canvas.ForceUpdateCanvases();
+                Stabilize(instance);
                 return;
             }
             if (cur != null && cur.NoWeapon)

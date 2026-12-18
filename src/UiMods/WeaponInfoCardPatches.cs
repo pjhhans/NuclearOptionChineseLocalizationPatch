@@ -79,6 +79,19 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             {
                 Diagnostics.Log.Debug("[信息卡] postfix 异常（忽略）: " + ex.Message);
             }
+
+            // DisplayInfo 由悬停事件在 AircraftSelectionMenu.Update 之外调用，且常发生在
+            // 本帧 Update 之后；只靠 Update 的逐帧回放，会把上一模式的描述几何（特别是
+            // 无武器全宽居中）多留到这一帧渲染，参数区已切换造成重叠。这里在切换当刻
+            // 立即重钉，保证本帧渲染前几何已经跟上新模式。
+            try
+            {
+                WeaponInfoCardLayout.Stabilize(__instance);
+            }
+            catch (System.Exception ex)
+            {
+                Diagnostics.Log.Debug("[信息卡] DisplayInfo 后 stabilize 异常（忽略）: " + ex.Message);
+            }
         }
     }
 }
