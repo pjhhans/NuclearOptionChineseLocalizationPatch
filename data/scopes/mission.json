@@ -11,6 +11,7 @@
   "[OBJ_State]Active": "进行中",
   "[ObjectiveInfo]Objective Info": "目标信息",
   "[State]Driving to Restock": "前往补给",
+  "[State]FUEL NOMINAL": "燃油正常",
   "[State]Strafing": "扫射",
   "[State]holding": "保持中",
   "[TargetCode]ATGM": "ATGM",
