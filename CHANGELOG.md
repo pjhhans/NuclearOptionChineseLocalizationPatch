@@ -11,6 +11,57 @@
 
 ---
 
+## [2.4.0] — 2026-12-18
+
+适配游戏 **0.35: Cold Front**（Unity 6 与新的物理 3D HUD），同时补上 Boscali Summer 的
+电台消息与各轮实机漏译。词表 17106 → **17329**（Boscali Summer 9845 条；关闭时 7484 条）。
+
+### 修复【代码】
+
+- **Unity 6 构建通过。** 用 0.35 的 `Assembly-CSharp.dll` 等新程序集重编译，0 错误；旧式
+  `enableWordWrapping` 属性目前仅有 8 条过时警告，仍可正常工作。插件在 0.35 实机正常加载，
+  Harmony 7 个补丁类 0 失败。
+- **0.35 TMP 新重载。** 新版本引入了 `TMP_Text.SetText(string)` 单参数重载，以及
+  `SetText(string, float…)` 数值格式化重载。后者不经过 `text` setter、也不经过旧的
+  `SetText(string, bool)`，直接写 `m_TextBackingArray`，因此整条翻译链被绕过且不进入漏译记录。
+  现在补上 1 参字符串重载的 Prefix，并在所有数值重载最终汇入的 **8 个 float 公共实现**
+  上挂 Postfix：先让 TMP 完成格式化，再读回最终文本按该控件的 scope 翻译并写回。
+  这修复了 0.35 `PhysicalHUD` 的 `NOZZLE 23°` → **喷口 23°**、
+  `Dustbowl Highway Strip 150m` → **沙暴公路简易跑道 150m** 等动态读数，也能处理
+  带动态地名前缀的数值模板。
+- **通配捕获段的句末标点。** `TextLocalizer` 捕获段两端的 `. ! ? , ;` 也按边界噪声剥离，
+  译文回填时保留原标点；避免 `{*}` 把句号一起吃进地名查表导致整段仍为英文。
+
+### 数据
+
+- **Boscali Summer 电台/播报 21 条新模板**（模板 62 → 83）：`FRIENDLY/ENEMY BUILDUP/OFFENSIVE
+  TARGETING {目标}.` 改为通配目标名（长石国际机场等任意地名可译）；补 `TOWER, FIELD IS OPEN.
+  REPORT READY FOR TAXI.`、`SKYWATCH, MISSILE LAUNCH, YOUR {#} O'CLOCK`、`DEFEND, MISSILE`、
+  `NAVY SHIP CAPTAIN / {舰名}`、`MAYDAY… ABANDONING SHIP.`、`COMMAND. ENEMY VESSEL SUNK,
+  {舰名}.`、`SUPPLY CONVOY CUT BETWEEN {A} AND {B}.` 等。
+- **0.35 更新界面。** 主菜单 `RECENTLY ADDED` 与全部英文更新条目、`Welcome to Nuclear Option
+  Early Access 0.35!`、`InputManagerUpdateInfo/Header` 的引擎、输入系统与 mod 兼容提示、
+  `Open Game Directory` / `Open Settings Menu` 等。新增通用模板 `Loading {*}.NAV file`
+  处理启动时的动态地图文件名。
+- **0.35 新增设置与 HUD。** Tacview 设置、各类 polling interval、录制高级遥测、自动开始录制、
+  HMD 方位角/停靠角度、HUD/单位图标缩放；新 `BootText` 的独立短标签与状态句、
+  `WPN SYSTEM`/`JAMMING SUITE`/`LSR DESIGNATOR`、发动机火警、失速/减总距/涡环警告、
+  新挂点与弹舱标签（`左翼挂架`、`前/后炮塔`、`左/右弹舱`、`垂直弹舱`）、
+  `UNEVEN BLOWN LIFT` → **吹气增升不均**、`REDUCE COLLECTIVE` → **减小总距**等。
+- **0.35 新机体、地图与百科。** 按第三方汉化词表核对译名后补入 `Q-4D Hammerhead` → **Q-4D 锤头**、
+  `C-75 Mercator` → **C-75 墨卡托** 及两者百科简介（含分段与全文）；`HLT CEV` →
+  **HLT 战斗工程车**；大型飞机机库/小型与中型地下机库；`Inverno Highlands` →
+  **因韦尔诺高地**，新任务名 `Cold Front` → **冷锋**、`Permafrost` → **永冻**、
+  `Supremacy` → **制空权**、`Palace Arrest` → **皇宫逮捕**、`Deluge` → **洪灾**。
+
+### 验证
+
+- `tools/check_data.py`、`tools/check_untranslated.py` 通过；`missing.json` 38 条逐条复核后，
+  唯一真实缺口 `HLT CEV` 已补，其余为玩家名、占位符、型号缩写、开发占位文本；
+  `untranslated.json` 8 条全为测试/占位长文。
+- 0.35 实机启动后 `词表已载入` 正常（本机未安装更新后的 Boscali Summer 本体，因此只载入
+  原版/小 mod 词表；大修词表按未安装处理，开关开启且 mod 回归后可继续使用）。
+
 ## [2.3.0] — 2026-12-15
 
 继续补齐 Boscali Summer 的实机漏译，同时修掉大修界面与自绘 HUD 的若干识别/翻译链路问题。
