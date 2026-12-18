@@ -11,6 +11,60 @@
 
 ---
 
+## [2.5.0] — 2026-12-19
+
+0.35 之后的缺陷修复轮，并开始适配更新到 **Boscali Summer 0.3.0** 的大修与多架新机体。
+词表 17329 → **18656**（Boscali Summer 10770 条；关闭时 7886 条）。
+
+### 修复【代码】
+
+- **Physical3D 威胁告警列表屏幕越界（可选修复）。** 原版 `PhysicalThreatDisplayOverlay.PlaceThreatList()`
+  把旧 HUD 的 `CombatHUD.ThreatListRect.rect.min` 当作 3D 告警栈锚点，只算一次且没有屏幕安全区；
+  该旧 RectTransform 藏在 `HUDCanvas` 下，`HUDCanvas.localScale` 的序列化值为 0，导致
+  `TransformPoint(rect.min)` 的矩形偏移被归零、告警塌到左下角原点并溢出屏幕。新增配置
+  `[UI] FixPhysicalThreatAnchor`（默认 `true`，与其他界面修整开关同类；重启生效）：
+  在 `LateUpdate` 后读取当前活跃告警文字的实际 `textBounds`，越过屏幕安全边距时沿相机
+  右/上方向将 `threatStackRoot` 推回屏内。只改运行期 Transform，不改预制体；关闭后空转。
+  用户已在 0.35 实机确认生效。
+- **数值 SetText HUD 文本中英文闪烁。** 上版在数值 `SetText` 的 Postfix 里用 `text` getter
+  读回 TMP 格式化结果，但 TMP 的 getter 会把 `m_IsTextBackingStringDirty` 清成 false，
+  随后的 `text` setter 若发现译文与上次 `m_text` 相同就整段跳过，`m_inputSource` 留在英文
+  backarray，下一帧又显示英文。现在读完 getter 后立刻恢复 dirty=true，确保 setter 接管并切回
+  `TextString`；`NOZZLE 23°`、距离/告警等逐帧刷新不再闪烁。
+- **`SetText(StringBuilder)` 清空时残留 m_text，导致旧预制体占位文字被自愈复活。**
+  0.35 的 `PhysicalAircraftActions.OnEnable → SyncFromReport()` 用空 `StringBuilder` 清空
+  预制体自带的示例文本，TMP 的这个重载只清 `m_TextBackingArray`、不清 `m_text`；空白文本巡检
+  后又把残留中文当作“有中文却没画出来”，经 `RepairStuck` 的 `SetText 重灌` 把
+  `Refueling from HLT Fuel Truck...` / `Rearming from HLT Munitions Truck...` 两行永久
+  复活在屏幕上方。现在 `SetText(StringBuilder)` 的 Prefix/Postfix 通过 `__state` 同步
+  `m_text`，空串也清为空，这条自愈不再误触。
+- **作用域探针开关不持久化。** F11 里切换以前只改内存的 `ScopeProbe.Enabled`，不写回
+  `[Diagnostics] ScopeProbe`；下次启动（或在窗口里重载词表）又被配置重置为开。现在切换即调用
+  `ModSettings.PersistScopeProbe()` 写回配置，重载/重启都保持用户选择。
+
+### 数据
+
+- **0.35 小型更新补词 14 条**：新增输入方式选项（`HOTAS Input Method` → HOTAS 输入方式、
+  `Raw Input` → 原始输入、`Restart Required` → 需要重启、重启生效提示），以及 HLT 教程句、
+  残骸消失时间 `9–14 minutes` 等此前实机记录的真实漏译。
+- **Boscali Summer 0.3.0 首批 1313 条。** 包括 `BS:Text` 178、`BS:Brief` 80、
+  `BS:Title`/`BS:Name`/`BS:Sub` 等新指挥 MFD 标签、`BS:Label` 与日志标签、单位/编制名称；
+  以及新机体/武器/弹药 `VS-4 云雀`、`MiG-31B 猎狐犬`、`SV-78 剪水鹱`、`F-35C 闪电II`、
+  `Su-33M 侧卫-D`、`AM-40 天网`、`FAE-500 暴风`、`GBU-88 构造体`、`OBS-12 帷幕`、
+  `Q-UGV-4 芬里尔`、`RK-6 拉西察`、`TW-7 沃洛特` 等的名称、完整百科与座舱自检/状态文本。
+  本轮仍以玩家可见文本为主，剩余约 342 条多为 `BS:EvtLog` 逐字动画残片、内部 ID、
+  按键名、纯型号与纯读数，下一轮继续筛选。
+
+### 验证
+
+- 词表合并口径 **18656 条**，`tools/check_data.py` 通过；合并时修正一处大小写重复键冲突：
+  `[BS:Label]TRACK` 与 `[BS:Label]Track` 统一为「跟踪」。
+- 发布前隐私审计清理了 3 条把运行期玩家昵称写进键/值的 `BS:Body` / `BS:EvtLog` / `BS:Msg`
+  词条（玩家名不翻译、不收录）；发布包重新生成并审计。
+- 0.35 小型更新后重新构建并实机加载：Harmony 8 个补丁类安装成功、0 失败；`Boscali Summer 0.3.0`
+  已检测并开启，插件加载数正常；新词表与设置已同步运行目录。
+- 本版仍为单人向非官方汉化；修改配置项后需重启游戏，热重载词表不重读配置。
+
 ## [2.4.0] — 2026-12-18
 
 适配游戏 **0.35: Cold Front**（Unity 6 与新的物理 3D HUD），同时补上 Boscali Summer 的

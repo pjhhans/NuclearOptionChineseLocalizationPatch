@@ -11,8 +11,8 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | 区块             | 内容                                                         |
 | ---------------- | ------------------------------------------------------------ |
 | **适配游戏版本** | 0.35                                                       |
-| **当前插件版本** | v2.4.0                                                       |
-| **词表规模**     | 17329 条（其中 9845 条属大修类mod，默认不载入；关闭时实载 7484 条） |
+| **当前插件版本** | v2.5.0                                                       |
+| **词表规模**     | 18656 条（其中 10770 条属大修类mod，默认不载入；关闭时实载 7886 条） |
 | **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**17 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
@@ -98,10 +98,15 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
    插件按首次布局把参数区固定成**表格**（参数一列、数值一列，列位跨武器对齐），  
    描述区位置固定、宽度延伸到右侧面板边界；描述过长超出卡片时自动出现  
    **滚动视图**（滚轮 + 右侧滚动条，内容装得下时自动隐藏），不再上下溢出。
+4. **Physical3D HUD 威胁告警列表屏幕边界修复。** 原版把旧 HUD `CombatHUD.ThreatListRect.rect.min`
+   当作 3D 告警栈的固定锚点且只算一次；但旧 `HUDCanvas` 在 0.35 里 `localScale = (0, 0, 0)`，
+   `TransformPoint(rect.min)` 的矩形偏移被归零，告警塌到左下角原点并被屏幕裁切（原版英文也会）。
+   开启后每帧按当前激活告警文字的实际包围盒投影到屏幕，越过安全边距时把 `threatStackRoot`
+   沿相机右/上方向推回画面内。只作用于 Physical3D 告警，不改预制体、不处理 LegacyCanvas。
 
 - 修的是**运行时几何 / 状态**，不修改任何游戏资产文件；
-- 只作用于机库挂架的下拉列表、基地武器信息卡，不波及设置页、涂装等其它界面；
-- 配置项 `UI.WidenWeaponDropdown`、`UI.FixWeaponInfoCard`（默认均为 `true`），见「配置」。
+- 只作用于机库挂架的下拉列表、基地武器信息卡与 Physical3D 威胁告警栈，不波及设置页、涂装等其它界面；
+- 配置项 `UI.WidenWeaponDropdown`、`UI.FixWeaponInfoCard`、`UI.FixPhysicalThreatAnchor`（默认均为 `true`），见「配置」。
 
 ---
 
@@ -198,7 +203,7 @@ mod 更新后原文若有改动，个别条目可能失效。
 （切换后自动重载词表，立即生效）。
 
 关掉（默认）时：它的词条不再生效、`data/mods/<mod>/` **整个目录不载入**
-（以 Boscali Summer 为例：词表 17329 → **7484** 条）、屏幕上已有的该 mod 中文还原成英文。
+（以 Boscali Summer 为例：词表 18656 → **7886** 条）、屏幕上已有的该 mod 中文还原成英文。
 
 > 为什么默认关：这类大修 mod 的汉化完成度还低 —— **字体错位**（自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）与**语义误译**（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。与其默认开着让你撞见错位与错译，不如交给你看过实际效果再决定。
 
@@ -255,6 +260,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 | General     | `ReloadDataHotkey`      | 空       | 不打开窗口、直接热重载词表的热键。留空表示只用窗口按钮                               |
 | UI          | `WidenWeaponDropdown`   | `true`  | 挂架武器下拉列表宽度自适应 + 滚动条方向修复（见「界面修整」）                          |
 | UI          | `FixWeaponInfoCard`     | `true`  | 基地武器信息卡几何稳定：切换武器时参数不漂移（见「界面修整」）                           |
+| UI          | `FixPhysicalThreatAnchor` | `true` | Physical3D HUD 威胁告警列表屏幕边界修复：越界时按实际文字包围盒推回安全区（见「界面修整」），重启生效 |
 | Diagnostics | `VerboseLogging`        | `false` | 调试级日志。翻译在渲染路径上被高频调用，仅排障时开                                 |
 | Diagnostics | `LogMisses`             | `false` | 把未翻译文本累积到 `missing.json` / `untranslated.json`。**默认关**，见下 |
 | Diagnostics | `ScopeProbe`            | `false` | 作用域探针：记录「本该属于某个大修 mod、却没拿到它的作用域前缀」的文本与完整父链。仅排查 mod 隔离问题用 |
@@ -300,7 +306,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 ├─ mods/                                       大修 mod 的独立词条目录（按开关整体跳过）
 │   └─ boscali/                              Boscali Summer
 │       ├─ general.json                       普通词条（7560 条）
-│       ├─ scopes.json                        作用域词条（BS: 前缀，2202 条）
+│       ├─ scopes.json                        作用域词条（BS: 前缀，3127 条）
 │       ├─ templates.json                     模板（83 条）
 │       └─ fragments.json                     拼接片段（0 条）
 ├─ exclusions.json                             不翻译 / 保持英文名单
@@ -341,6 +347,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   │   ├─ WeaponInfoCardPatches.cs          基地武器信息卡
 │   │   ├─ WeaponInfoCardTable.cs            信息卡参数区表格化
 │   │   ├─ WeaponInfoCardStabilizer.cs       信息卡几何稳定 + 描述滚动视图
+│   │   ├─ PhysicalThreatAnchorFix.cs        Physical3D 威胁告警列表屏幕边界修复
 │   │   ├─ PylonDropdownPatches.cs           挂架下拉框
 │   │   ├─ PylonDropdownPopupPatches.cs      下拉弹层加宽与滚轮装配
 │   │   ├─ DropdownWheelDriver.cs            弹层滚轮驱动组件
@@ -371,7 +378,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 │   ├─ mods/                             大修 mod 的独立词条目录（功能边界，按开关整体跳过）
 │   │   └─ boscali/                        Boscali Summer
 │   │       ├─ general.json                  普通词条（7560 条裸键）
-│   │       ├─ scopes.json                   作用域词条（BS: 前缀，2202 条）
+│   │       ├─ scopes.json                   作用域词条（BS: 前缀，3127 条）
 │   │       ├─ templates.json                模板（83 条）
 │   │       └─ fragments.json                拼接片段（0 条）
 │   ├─ exclusions.json                   不翻译 / 保持英文名单
@@ -457,21 +464,21 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 
 | 文件             | 条数 | 收录内容                                     |
 | ---------------- | ----:| -------------------------------------------- |
-| `ui.json`      | 921 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
-| `units.json`   | 181 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
-| `hud.json`     | 101 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
-| `world.json`   | 89 | 地图战报：基地与地图标签、击杀战报、HQ 播报                  |
-| `misc.json`    | 226 | **未归类兜底**（见下）                            |
-| `editor.json`  | 54 | 编辑器与多人：任务/涂装编辑器、房间列表、输入设置                |
+| `ui.json`      | 973 | 界面控件：按钮、标签、标题、提示、买卖与设置项                  |
+| `units.json`   | 364 | 单位兵器：飞机、武器、挂载、涂装、单位简介                    |
+| `hud.json`     | 102 | 座舱读数：HUD 标签、飞控配平、发动机告警、雷达读数              |
+| `world.json`   | 96 | 地图战报：基地与地图标签、击杀战报、HQ 播报                  |
+| `misc.json`    | 378 | **未归类兜底**（见下）                            |
+| `editor.json`  | 60 | 编辑器与多人：任务/涂装编辑器、房间列表、输入设置                |
 | `mission.json` | 33 | 任务目标：任务标题、目标、简报、升级态势                     |
-| 合计             | 1605 | 另有裸键 5351 条不落作用域表（`translation.json`）        |
+| 合计             | 2007 | 另有裸键 5351 条不落作用域表（`translation.json`）        |
 
 **大修 mod 词条**在 `mods/<mod>/`，与上面完全隔离：
 
 | 文件 | 条数 | 说明 |
 | ---- | ----:| ---- |
 | `mods/boscali/general.json` | 7560 | Boscali Summer 的普通词条（**裸键，无 `[Scope]` 前缀**） |
-| `mods/boscali/scopes.json`  | 2202 | Boscali Summer 的作用域词条（`BS:` 前缀） |
+| `mods/boscali/scopes.json`  | 3127 | Boscali Summer 的作用域词条（`BS:` 前缀） |
 | `mods/boscali/templates.json` | 83 | Boscali Summer 的整段模板 |
 | `mods/boscali/fragments.json` | 0 | 预留（当前为空） |
 
@@ -481,11 +488,11 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 >
 > 现在新增/大修的 mod 会按 `mods/<mod>/` 独立成目录并隔离（见上表），不再混入原版词表。
 > 已迁出的只有 Boscali Summer —— 它有 7560 条**裸键**没有 `BS:` 前缀、无从按作用域分文件，
-> 只能按目录整体隔离：关掉它时整个目录不载入（词表 17329 → 7484 条），界面上该 mod 的中文也一并还原成英文。
+> 只能按目录整体隔离：关掉它时整个目录不载入（词表 18656 → 7886 条），界面上该 mod 的中文也一并还原成英文。
 > 其余小 mod（Aryx / Eroge / PB-22 等）体积小、更新少，仍留在原版词表里，暂不单独成目录。
 
 > `misc.json` 是代码里的兜底分类（`FALLBACK_CATEGORY`）：某个作用域没进
-> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **242 个**未归类作用域
+> `_table_layout.py::SCOPE_GROUPS` 才会落到那里。当前装着 **444 个**未归类作用域
 > （`Ares` / `Chatter` / `Operations` / `BoscaliSummer` 等，多是 mod 自己的日志与提示）。
 > 它们能翻、但归置不整齐；补一个映射就会自动搬进对应文件。
 
