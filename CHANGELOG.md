@@ -11,6 +11,34 @@
 
 ---
 
+## [2.5.2] — 2026-12-19
+
+修复武器信息卡在「无武器机体简介 ↔ 有武器参数区」切换时的错位，并补录 F-15EX/MTD 等 132 条漏译；
+词表 18719 → **18851**。
+
+### 修复【代码】
+
+- **武器信息卡描述错位（无武器全宽简介覆盖有武器参数区）。** 旧判定用当前帧的 `rect.width`
+  猜「有没有武器」：`DisplayInfo` 切回武器时先 `SetActive(true)`，LayoutGroup 到下一帧才把宽度
+  从 0 排回来，于是这一帧被误判为无武器，继续套用「描述居中全宽」的旧几何；而参数区已显示，
+  长描述便横跨参数列。现改为按 `weaponImageArea` / `weaponInfoArea` 的 `activeInHierarchy`
+  判定模式，几何宽度只作为布局就绪判据。
+- **悬停切武器时补上 `DisplayInfo` 当帧重钉。** `DisplayInfo` 由悬停事件在
+  `AircraftSelectionMenu.Update` 之外调用，且常发生在本帧 Update 之后，只靠逐帧回放会多留
+  一帧旧模式几何。现在在 `WeaponInfoCardPatches` 的 `DisplayInfo` Postfix 中（表格化之后）
+  直接 `Stabilize`；模式切换时 `ResetAll` 后先 `Canvas.ForceUpdateCanvases()` 再立即重钉，
+  渲染前几何已跟上新模式。
+
+### 数据
+
+- **F-15EX/MTD 18 条**：机体百科整段与拆分片段；挂点 `CFT Belly Fwd/Aft`、`CFT Belly Mid`、
+  `CFT Side`、`Wing Pylon Inner/Heavy/Outer`；涂装 `Osea`、`Sorcerer Team`、`Shadow Tiger`、
+  `Pixy`、`Galm`。
+- **武器/机体描述 114 条**：补 B-1B、C-75 墨卡托、Rafale M、F-35C、Su-33M 在武器卡片中使用的
+  `Description` 全段与拆分片段（此前只补了百科 `UnitDescription`）；补 F-35C/Su-33M/C-75 的挂点
+  与副油箱、C-75 货物与火箭挂架、1.1MW 高能激光与 AESA 雷达描述、27mm 机炮等标签。
+- 机器可读说明：`Description` 词条是武器信息卡实际读取的作用域；`UnitDescription` 只覆盖百科。
+
 ## [2.5.1] — 2026-12-19
 
 适配新更新并安装的 **Rockwell B-1B Lancer 1.1.1**，补录 63 条译文；词表 18656 → **18719**。
