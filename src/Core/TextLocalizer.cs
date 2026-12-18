@@ -261,7 +261,13 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>捕获段两端可以剥掉的噪声字符：空白与单字符分隔符（圆点、短划等）。</summary>
         private static bool IsEdgeNoise(char c)
         {
-            return char.IsWhiteSpace(c) || TokenPatterns.LoneDelimiters.IndexOf(c) >= 0;
+            // 通配模板的 {*} 常把句末标点一起吃进捕获段（模板写作 `... {*}` 时，
+            // 尾段为空；输入是 `... PATROL BOAT.` 就会捕获成带句点的 `... BOAT.`）。
+            // 以前这里不剥 . ! ?，全局查表必失配，整段仍是英文；把这些句末标点也
+            // 当作可剥离的边界噪声，译文回填时原标点照常留在原位。
+            return char.IsWhiteSpace(c)
+                   || c == '.' || c == '!' || c == '?' || c == ',' || c == ';'
+                   || TokenPatterns.LoneDelimiters.IndexOf(c) >= 0;
         }
 
         internal string Localize(string text, string scope)

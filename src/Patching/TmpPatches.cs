@@ -10,7 +10,9 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
     /// <para>打点选择的依据是"这个游戏用哪种方式写文本"：
     /// <list type="bullet">
     /// <item><c>text</c> setter —— 最常见的赋值方式，主入口。</item>
-    /// <item><c>SetText(string, bool)</c> —— 部分代码绕过属性直接调方法（它内部直接写字段）。</item>
+    /// <item><c>SetText(string)</c> / <c>SetText(string, bool)</c> —— 部分代码绕过属性直接调方法（它内部直接写字段）。</item>
+    /// <item><c>SetText(string, float…)</c> —— 0.35 的 PhysicalHUD 用数值格式化重载写仪表读数；
+    /// 不同参数个数的重载最终都会进入 8 个 float 的公共实现，必须在那个实现上补后处理。</item>
     /// <item><c>ParseInputText</c> —— TMP 解析文本的必经之处，兜住前两者都没覆盖的路径。</item>
     /// <item><c>OnEnable</c> —— 预制体自带的英文默认值不会经过任何 setter，只能在这里补一刀。</item>
     /// <item><c>text</c> getter —— 读回还原，见 <see cref="PatchHelpers.RestoreOriginalOnRead"/>。</item>
@@ -78,6 +80,40 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                              / System.Diagnostics.Stopwatch.Frequency;
             if (hit) sourceText = translated;
             ReportSlowTranslate("SetText", original, elapsedMs, hit);
+        }
+
+        /// <summary>
+        /// 0.35 起 <c>SetText(string)</c> 成为官方推荐的 1 参重载（旧的 <c>SetText(string, bool)</c> 已标 Obsolete），
+        /// 但两者是各自独立的实现，不能靠旧补丁接住。聊天补全表头、物理 HUD 的航班动作、
+        /// 本地/任务时间标签与反推力标签都已改走这条 1 参重载，因此单独打点。
+        /// </summary>
+        [HarmonyPatch(typeof(TMP_Text), "SetText", new[] { typeof(string) })]
+        [HarmonyPrefix]
+        internal static void SetTextStringPrefix(TMP_Text __instance, ref string sourceText)
+        {
+            SetTextPrefix(__instance, ref sourceText);
+        }
+
+        /// <summary>
+        /// 0.35 的 PhysicalHUD 大量改用 <c>SetText("{0}%", value)</c> 这类“数值格式化重载”。
+        /// 它不经过 <c>text</c> setter，也不经过旧的 <c>SetText(string, bool)</c>；源码从格式化模板
+        /// 直接写 <c>m_TextBackingArray</c>，整条翻译链被绕过（漏译清单里也没有记录）。
+        ///
+        /// <para>所有 1～7 个数值参数的重载最终都进入 <b>8 个 float 的公共实现</b>，
+        /// 这里只在该公共实现加 Postfix：原方法先完成英文格式化，随后把 <c>text</c> getter
+        /// 读出的最终文本按实例作用域翻译；命中就经普通 text setter 写回中文。
+        /// 这样既能处理 <c>NOZZLE {0}°</c> 这类固定模板，也能处理
+        /// <c>Dustbowl Highway Strip {0:0}m</c> 这类“动态地名 + 单位读数”的拼接。</para>
+        /// </summary>
+        [HarmonyPatch(typeof(TMP_Text), "SetText", new[]
+        {
+            typeof(string), typeof(float), typeof(float), typeof(float), typeof(float),
+            typeof(float), typeof(float), typeof(float), typeof(float)
+        })]
+        [HarmonyPostfix]
+        internal static void SetTextNumericPostfix(TMP_Text __instance)
+        {
+            PatchHelpers.LocalizeFormattedSetText(__instance);
         }
 
         /// <summary>环形菜单两项（武器/通讯）专用的写入路径诊断，其余文本零开销。</summary>

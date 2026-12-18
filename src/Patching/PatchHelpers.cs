@@ -850,6 +850,36 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             }
         }
 
+        /// <summary>
+        /// 0.35 数值格式化 SetText 重载的后处理。原方法已经生成最终展示文本（例如
+        /// <c>NOZZLE 23°</c> 或 <c>Dustbowl Highway Strip 150m</c>），但它只写背衬数组、
+        /// 不走 text setter。这里通过 text getter 读回格式化结果，再走同一套 TryLocalize；
+        /// 命中后经 text setter 写中文，避免把数值参数本身当作可翻译对象。
+        /// 只由 <c>TmpPatches.SetTextNumericPostfix</c> 调用，异常不得穿透回游戏。
+        /// </summary>
+        internal static void LocalizeFormattedSetText(TMP_Text tmp)
+        {
+            if (tmp == null) return;
+            try
+            {
+                // 数值 SetText 只写 m_TextBackingArray（m_IsTextBackingStringDirty=true）；
+                // TMP 的 text getter 此时返回已经格式化好的字符串。
+                string formatted = tmp.text;
+                if (string.IsNullOrEmpty(formatted)) return;
+
+                string translated;
+                if (!TryLocalize(formatted, tmp, out translated)) return;
+                if (string.IsNullOrEmpty(translated) || translated == formatted) return;
+
+                // 经常规 setter 写回：它会清掉 dirty 标志并更新 m_text，不再进入数值重载。
+                tmp.text = translated;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Debug("数值 SetText 后处理失败：" + ex.Message);
+            }
+        }
+
         /// <summary>读取组件当前文本（优先走底层字段）。供防回写使用。</summary>
         internal static string Read(Component comp)
         {
