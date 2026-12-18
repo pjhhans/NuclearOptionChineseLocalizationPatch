@@ -371,7 +371,11 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             // 与性能探针同样必须保持控件条数恒定，所以常驻一个 Toggle + 一个 Label。
             bool scopeProbe = GUILayout.Toggle(ScopeProbe.Enabled,
                 " 作用域探针（默认关；记录没拿到大修 mod 前缀的文本与完整父链）");
-            if (scopeProbe != ScopeProbe.Enabled) ScopeProbe.Enabled = scopeProbe;
+            if (scopeProbe != ScopeProbe.Enabled)
+            {
+                ScopeProbe.Enabled = scopeProbe;
+                if (LocalizationPlugin.Settings != null) LocalizationPlugin.Settings.PersistScopeProbe(scopeProbe);
+            }
             GUILayout.Label(ScopeProbe.SummaryLine());
 
             // ---- 性能探针（默认关）----

@@ -157,14 +157,44 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// </summary>
         [HarmonyPatch(typeof(TMP_Text), "SetText", new[] { typeof(StringBuilder) })]
         [HarmonyPrefix]
-        internal static void SetTextStringBuilderPrefix(TMP_Text __instance, ref StringBuilder sourceText)
+        internal static void SetTextStringBuilderPrefix(TMP_Text __instance, ref StringBuilder sourceText, out string __state)
         {
-            // 1 参重载自己会算 length 并转调 3 参重载，所以这里只需要把 builder 换成译文版。
-            if (sourceText == null || sourceText.Length == 0) return;
+            __state = null;
+            if (__instance == null) return;
 
+            // 原实现只写 m_TextBackingArray，不写 m_text。空 StringBuilder 亦然：
+            // 旧 m_text（尤其是预制体自带的示例占位文字）会留在字段里，而 0.35 的
+            // PhysicalAircraftActions.OnEnable → SyncFromReport 正是用空 StringBuilder
+            // 清空“HLT 加油车/弹药卡车”提示。空白巡检的 DisplayText 读到残留 m_text
+            // 后误以为“有中文却没画出来”，RepairStuck 再用 SetText 重灌，把原本隐藏的
+            // 预制体占位文字永久复活（日志：自愈（SetText 重灌）「正在由 HLT 加油车补充燃…」）。
+            // 因此这里把本次 SetText 的最终内容带给 Postfix，同步 m_text，清空时写空串。
+            if (sourceText == null || sourceText.Length == 0)
+            {
+                __state = string.Empty;
+                return;
+            }
+
+            string original = sourceText.ToString();
+            // 1 参重载自己会算 length 并转调 3 参重载，所以这里只需要把 builder 换成译文版。
             string translated;
-            if (!PatchHelpers.TryLocalize(sourceText.ToString(), __instance, out translated)) return;
+            if (!PatchHelpers.TryLocalize(original, __instance, out translated))
+            {
+                __state = original;
+                return;
+            }
+
+            __state = translated;
             sourceText = new StringBuilder(translated);
+        }
+
+        /// <summary>同步原实现不写的 <c>m_text</c>，避免空 SetText(StringBuilder) 留下陈旧的预制体占位文字。</summary>
+        [HarmonyPatch(typeof(TMP_Text), "SetText", new[] { typeof(StringBuilder) })]
+        [HarmonyPostfix]
+        internal static void SetTextStringBuilderPostfix(TMP_Text __instance, string __state)
+        {
+            if (__instance == null || __state == null) return;
+            PatchHelpers.Write(__instance, __state);
         }
 
         /// <summary>

@@ -17,6 +17,7 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         internal readonly ConfigEntry<float> ScanIntervalSeconds;
         internal readonly ConfigEntry<bool> WidenWeaponDropdown;
         internal readonly ConfigEntry<bool> FixWeaponInfoCard;
+        internal readonly ConfigEntry<bool> FixPhysicalThreatAnchor;
         internal readonly ConfigEntry<bool> ScopeProbe;
 
         /// <summary>
@@ -72,6 +73,12 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
                 "基地武器信息卡几何稳定：切换武器时描述与参数行数不同会导致参数漂移，"
                 + "开启后按首次布局固定描述与六个统计槽的位置和尺寸，切换武器时参数不再移动。"
                 + "描述过长时保持原高度（超出部分可能不显示）。");
+
+            FixPhysicalThreatAnchor = config.Bind(
+                "UI", "FixPhysicalThreatAnchor", true,
+                "Physical3D HUD 威胁告警列表屏幕边界修复。原版把旧 ThreatListRect.rect.min 当作锚点，"
+                + "在部分窗口比例下告警文字左侧会被屏幕裁切；开启后按当前实际文字包围盒把告警栈推回屏幕安全区。"
+                + "仅作用于 3D 物理 HUD，不修改预制体或其它界面。");
 
             ScopeProbe = config.Bind(
                 "Diagnostics", "ScopeProbe", false,
@@ -145,6 +152,16 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         internal void PersistLogMisses(bool value)
         {
             if (LogMisses != null && LogMisses.Value != value) LogMisses.Value = value;
+        }
+
+        /// <summary>
+        /// 把「作用域探针」的开关写回配置（F11 窗口切换后调用）。
+        /// 以前只改 <c>Diagnostics.ScopeProbe.Enabled</c>，配置始终保持上次的 true：
+        /// 下次启动或在窗口里重载词表都会被 <see cref="LocalizationPlugin"/> 按配置重置回开启。
+        /// </summary>
+        internal void PersistScopeProbe(bool value)
+        {
+            if (ScopeProbe != null && ScopeProbe.Value != value) ScopeProbe.Value = value;
         }
 
         /// <summary>

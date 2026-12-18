@@ -23,6 +23,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// 路径上，HUD 上几十个文本组件意味着每秒上万次访问，反射调用会成为可观开销。</para>
         /// </summary>
         private static AccessTools.FieldRef<TMP_Text, string> _tmpField;
+        private static AccessTools.FieldRef<TMP_Text, bool> _tmpDirtyField;
         private static AccessTools.FieldRef<Text, string> _legacyField;
 
         /// <summary>
@@ -47,6 +48,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             try
             {
                 _tmpField = AccessTools.FieldRefAccess<TMP_Text, string>("m_text");
+                _tmpDirtyField = AccessTools.FieldRefAccess<TMP_Text, bool>("m_IsTextBackingStringDirty");
             }
             catch (Exception ex)
             {
@@ -865,6 +867,14 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
                 // 数值 SetText 只写 m_TextBackingArray（m_IsTextBackingStringDirty=true）；
                 // TMP 的 text getter 此时返回已经格式化好的字符串。
                 string formatted = tmp.text;
+                // ★ TMP 的 text getter 会顺手把 m_IsTextBackingStringDirty 清成 false！
+                //   下面的 text setter 只有在 dirty==true 时才会无条件接管输入源。
+                //   若这次译文恰好与组件上一次的 m_text 相同（例如 21km→20km 但显示仍约 21.0km，
+                //   或同一段文字被再次 SetText），setter 会因“内容相等”整个跳过，m_inputSource
+                //   仍是 SetText，下一帧又被背衬数组里的英文覆盖 → 中英文来回闪。
+                //   所以读完 getter 后立刻把 dirty 标志恢复成原方法留下的 true；翻译失败时也保持
+                //   原状。这样 setter 必然执行并把 m_inputSource 切回 TextString。
+                if (_tmpDirtyField != null) _tmpDirtyField(tmp) = true;
                 if (string.IsNullOrEmpty(formatted)) return;
 
                 string translated;
