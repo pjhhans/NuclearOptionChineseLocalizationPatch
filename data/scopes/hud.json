@@ -96,6 +96,8 @@
   "[reverserTitle]REVERSER ARMED": "反推已就绪",
   "[seeker_value]Cargo": "货运",
   "[seeker_value]INS": "INS",
+  "[seeker_value]OPT": "光电",
+  "[seeker_value]Opt.": "光电",
   "[throttleLabel]ANTI-GRAV": "反重力",
   "[throttleReading]AFTERBURNER": "加力燃烧",
   "[throttleReading]MIL": "军推",
