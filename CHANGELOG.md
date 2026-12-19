@@ -11,6 +11,33 @@
 
 ---
 
+## [2.5.5] — 2026-12-19
+
+补全 Su-57 Felon 与 Ace Combat 系列等新加入 mod 的机体/武器说明、涂装与中队名、挂点及 HUD 标签，
+并以动态模板覆盖飞行读数；词表 19460 → **20671**（新增 1211 条）。
+
+### 数据
+
+- **Su-57 Felon 与新 HUD 词表（+365 条）**：Su-57 机体名/简介/挂点/涂装/启动文本；新一轮 Aryx
+  Naval/Weaponry、MC-260 相关单位与货物/启动文本；B-1B、F-35C、C-75 等 HUD 与启动标签；
+  `AFTERBURNER`→加力、`MIL`→军用推力；`Hdr_Flight` 读数按既有口径译作「马赫 … 雷达高度」。
+- **Ace Combat 系列新 mod（+846 条）**：补 CFA-44/CFA-44E Nosferatu、X-02S Strike Wyvern、
+  ADF-01 FALKEN、ADFX-02 Morgan、ADA-01B ADLER、ASF-X Shinden II、XFA-33B Fenrir、EA-36、
+  C-31F Heavy Transport、P-1112/1113/1114 Aerial Fleet 等的描述整段/片段、挂点与武器标签、
+  涂装/中队名及 HUD 静态文本。480 条唯一原文由 6 组翻译展开为 699 条词条，复用既有中文 124 条，
+  补整段 6 条，并补 `AESA RADAR + RWR` 等标签。
+- **动态 HUD 模板**：新增/调整 `AuxData`、`S3Txt`、`HdrFlight`、`RTitle`、`CtrFuelEng`、`FuelNum`
+  等参数模板，覆盖速度/马赫/航向/高度/迎角/过载/EGT/RPM/总重等逐帧变化读数，避免每次飞行
+  都新增上千条漏译。
+- **混合 HUD 句修复**：`Taxi to Runway 32 509m` → 「滑行至 32 号跑道 509m」；
+  `Vectoring Mode set to ShortTakeoff` → 「矢量推进模式 设为 短距起飞」；
+  补齐 `Special (NASA ACTIVE)` → 「特别涂装 (NASA 现役)」等涂装/中队名。
+- README 统计同步：词表 20671、默认实载 9901、作用域词条 3976、未归类作用域 656。
+
+### 说明
+
+- 本轮仅有 `data/` 与 README 改动，无代码改动；覆盖词表后可用 `F11` 热重载或重启生效。
+
 ## [2.5.4] — 2026-12-19
 
 补全 0.35 模组更新后的新舰船/导弹词条与装备选择界面作用域，修复信息卡从无武器简介切到有武器卡片后
