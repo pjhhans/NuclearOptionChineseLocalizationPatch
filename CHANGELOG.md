@@ -11,6 +11,33 @@
 
 ---
 
+## [2.5.3] — 2026-12-19
+
+热修复：修正 2.5.2 威胁告警锚点修复造成的向右漂移/顶到左上战报区，并补 Q-4D Hammerhead 等 29 条漏译。
+词表 18851 → **18880**。
+
+### 修复【代码】
+
+- **威胁告警锚点改为一次性水平校正。** 2.5.2 在 `LateUpdate` 里每帧按 `textBounds` 计算越界量：
+  HUD 会随头部/机动小幅左右移动，每次临时左偏都被补成永久右移；镜头切换等离屏瞬态下告警若到
+  `x≈-1500, y≈-380`，还会算出 `dx=1519px` 的修正，把整列拖到屏幕中间并逐次右移。同时纵向
+  校正会把多行栈推到左上角战报下面。
+  现在只在告警栈**首次稳定可见**时（至少一半高度在屏幕内、横向未远离屏幕）以 `margin + 24px`
+  为目标做**一次**水平平移并记录基线；之后不再逐帧追逐 HUD 的屏幕漂移。仅当游戏重新
+  `PlaceThreatList` 把 `threatStackRoot.localPosition` 归位、或分辨率变化时才重新评估；垂直位置
+  保持原版锚点，离屏瞬态直接忽略。
+
+### 数据
+
+- **Q-4D 锤头 8 条**：`Description` 整段与 3 个拆分片段；`Inner Weapon Bay` → 内侧武器舱、
+  `Outer Weapon Bay` → 外侧武器舱；`AircraftName` / `sellLabel` → Q-4D 锤头。
+- **涂装名 14 条**：`Maritime Splinter`、`Cerulean Special`、`Red-Tail Ace`、`Black-White Tail`、
+  `Test Aggressor`、`Shadow Tiger`、`Cobalt Tiger`、`Crimson Wave`、`Gold-Tip Low-Vis`、
+  `Arctic White Tiger`、`PLAN Blue Shark`、`Tropical Ace`、`Have Glass V` 等（同时覆盖
+  `Item Label` / `Label` 作用域）。
+- **其他 7 条**：`^Hexhound SAM/GMG`、`^Small Munitions Pallet` 的 Label；`MRAP`、`REV`、
+  `SPAAG`、`NOT LASED` 的 TargetInfo/TargetCode/HintText。
+
 ## [2.5.2] — 2026-12-19
 
 修复武器信息卡在「无武器机体简介 ↔ 有武器参数区」切换时的错位，并补录 F-15EX/MTD 等 132 条漏译；
