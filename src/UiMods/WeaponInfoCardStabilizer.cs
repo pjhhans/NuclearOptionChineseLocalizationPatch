@@ -762,14 +762,22 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 shiftWorld = Screen.width * DescShiftRatio / RectGeom.CanvasScaleOf(prt);
                 targetLeft += shiftWorld;
             }
-            float deltaLocal = (targetLeft - nativeLeftWorld) / scale;
-
             // 右缘直接采纳外部边界（父容器/右侧面板），不再保留原生右缘 ——
             // 把卡片右段死空间交给描述（日志实证：原生右缘 1824 vs 面板左缘 2154）。
             // 描述矩形更宽 → 行数更少；残余超高由滚动视图消化。
             float rightLimit = DescriptionRightLimitWorld(prt, scale, targetLeft, out string boundaryLog);
             float newWidth = Mathf.Max(160f, (rightLimit - targetLeft) / scale);
-            st.Pins["description"] = new RectPin(dpin.X + deltaLocal, dpin.Y, newWidth, dpin.H);
+
+            // 同时改「左缘位置」和「宽度」时，不能只按左缘差值平移 anchoredPosition：
+            // RectTransform 的 pivot 若在中心（0.5），宽度从 730→592 会让左缘自己右移
+            // (730-592)/2*scale，纯平移会再多偏约 100px（无武器全宽 1137/730 → 有武器
+            // 卡片时正好触发，实测 1239→1327/1342）。这里把 pivot×(新宽-实际宽) 一并扣掉，
+            // 并且以当前实际 anchoredPosition/rect.width 为基准，避免被上一帧漂移放大。
+            float actualWidth = prt.rect.width;
+            float actualX = prt.anchoredPosition.x;
+            float deltaLocal = (targetLeft - nativeLeftWorld) / scale
+                + prt.pivot.x * (newWidth - actualWidth);
+            st.Pins["description"] = new RectPin(actualX + deltaLocal, dpin.Y, newWidth, dpin.H);
 
             // 记录本次重算依据的右格内容宽与时间：逐帧巡检据此判定「是否需要再算」，
             // 配合死区/冷却避免自激循环（详见调用处的说明）。
