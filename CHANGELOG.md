@@ -11,6 +11,31 @@
 
 ---
 
+## [2.5.4] — 2026-12-19
+
+补全 0.35 模组更新后的新舰船/导弹词条与装备选择界面作用域，修复信息卡从无武器简介切到有武器卡片后
+描述偏右的问题；词表 18880 → **19460**。
+
+### 修复【代码】
+
+- **无武器简介 → 有武器卡片切换后描述偏右。** `FitDescription` 同时修改描述的 `anchoredPosition.x`
+  与宽度，但旧的 `deltaLocal` 只按 `(目标左缘 - 当前左缘)/scale` 计算，没有考虑中心 pivot（0.5）
+  在宽度变化时对左缘的影响：宽度从 `730→592` 会自己右移约 `(730-592)/2×scale ≈ 102px`，
+  实机日志因此出现“目标左缘 1239、下一次实测 1342”。现在改用当前实际 `rect.width` 与
+  `anchoredPosition.x` 为基准，并将 `pivot.x × (newWidth - actualWidth)` 并入位置修正，
+  左缘一次落到目标；武器之间切换因宽度变化小通常不明显，从全宽简介切入窄卡片时最明显。
+
+### 数据
+
+- **新/更新 mod 词条 453 条**：补 Eroge Naval Collection 0.1.76 的 84 艘舰船描述（整段 + 分段）、
+  68 个舰船/武器 `UnitName`、44 个 `WeaponStation*_name`；PL-10/15/16E/17E、YJ-19/YJ-20A、
+  Shahed-136、AGM-84H、P-270、P-500 等 29 条武器说明；Pylon 挂点标签、火警提示与相关条目。
+- **装备选择界面作用域补齐 127 条**：出击/装备卡读取的是 `[Description]` 与 `[Item Label]`，
+  而此前多数译文只填在百科的 `[UnitDescription]`。本次把 100 条 `Description` 按同文译文镜像补齐，
+  另补 4 条新 `Description` 片段（ECM 吊舱 3 条、短距着陆助推器 1 条）、12 条整段 `Description`、
+  9 条 `Item Label`（P-270、P-500、Stratus RS、PJ-10、XM-90 等）及 2 条 Label/Text 补译。
+- 本轮 `untranslated` 中 7 条只剩 Lorem/错误堆栈等测试噪声；`Description` 作用域缺译已清零。
+
 ## [2.5.3] — 2026-12-19
 
 热修复：修正 2.5.2 威胁告警锚点修复造成的向右漂移/顶到左上战报区，并补 Q-4D Hammerhead 等 29 条漏译。
