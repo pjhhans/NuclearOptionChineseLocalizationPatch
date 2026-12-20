@@ -37,7 +37,17 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         [HarmonyPostfix]
         internal static void Postfix(TMP_Dropdown __instance)
         {
-            if (!PylonDropdownPatches.Enabled || !PylonDropdownPatches._tracked.Contains(__instance)) return;
+            if (!PylonDropdownPatches.Enabled) return;
+
+            // 原版武器下拉由 PopulateOptions 登记进 _tracked；Eroge 武器包会另建
+            // CategoryPopup（分类/搜索菜单）替代原生弹出列表，它不在 _tracked 中。
+            // 两种下拉都要走同一套 Show 后加宽逻辑，否则分类弹窗会退回模板窄宽度。
+            bool nativeTracked = PylonDropdownPatches._tracked.Contains(__instance);
+            bool erogeCategory = !nativeTracked && PylonDropdownPatches.IsErogeCategoryPopup(__instance);
+            if (!nativeTracked && !erogeCategory) return;
+
+            if (erogeCategory)
+                Diagnostics.Log.Debug("[挂架下拉·分类] 识别到 Eroge 分类菜单，按挂架下拉宽度规则处理");
 
             try
             {
@@ -48,6 +58,9 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 if (popup == null) return;
                 RectTransform popupRt = popup.transform as RectTransform;
                 if (popupRt == null) return;
+
+                // 分类弹窗的 template 是 Eroge 运行时克隆出来的副本；同样把滚动条方向规范化。
+                DropdownGeom.FixScrollbarDirection(__instance.template);
 
                 // 滚轮驱动（用户需求「下拉列表只能手拉，加滚轮」）：
                 // 必须在 firstLabel 早退之前挂 —— 列表结构异常时滚轮也要能装上。
@@ -62,6 +75,24 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                     if (t != null && t.name == labelName) { firstLabel = t; break; }
                 }
                 if (firstLabel == null) return;
+
+                // 列表条目统一字号：原生模板的 Item Label 开着自动字号（fontSizeMax≈18.8）。
+                // 同一列表里纯拉丁条目保持上限字号，含中文的条目却会被 TMP 各自缩到更小，
+                // 于是「含中文行」的拉丁前缀明显小于纯拉丁行，看起来字号大小不一。
+                // 宽度修复已经把标签矩形加宽到「最大字号下最长译文 + 8px」，因此这里直接
+                // 关掉逐条自动字号、全部固定为模板的最大字号；对原版和 Eroge 分类列表一致生效。
+                float uniformFont = firstLabel.enableAutoSizing && firstLabel.fontSizeMax > 0f
+                    ? firstLabel.fontSizeMax
+                    : firstLabel.fontSize;
+                if (uniformFont > 0f)
+                {
+                    foreach (TMP_Text t in texts)
+                    {
+                        if (t == null || t.name != labelName) continue;
+                        if (t.enableAutoSizing) t.enableAutoSizing = false;
+                        if (Mathf.Abs(t.fontSize - uniformFont) > 0.01f) t.fontSize = uniformFont;
+                    }
+                }
 
                 var sb = new System.Text.StringBuilder();
                 sb.AppendFormat("[挂架下拉·Show] 列表 {0:F0}px，标签 {1:F0}px，条目文本 {2} 个",

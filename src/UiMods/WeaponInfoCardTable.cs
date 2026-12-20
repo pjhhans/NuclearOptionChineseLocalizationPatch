@@ -131,8 +131,10 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             // posLeft/posRight <b>每次实测</b>：个别槽位标签的出现与否随面板/武器形态变化
             // （R: 仅部分形态有）—— 冻结列位会把短标签的列位套到长标签上，<pos>
             // 落进标签内部（实测「攻击距离:100km」数值贴标签）。
-            // colC（右列起点，数值宽驱动）依旧按实例<b>单调冻结</b>（取 max，只增不减），
-            // 数值宽变化不再抖动；标签本身宽度恒定，跨武器对齐不受影响。
+            // colC（右列起点，数值宽驱动）也按当前武器实测：旧版按实例单调取 max 防抖动，
+            // 但某把左列超长的武器会把 colC 永久顶到 224，切回普通武器后参数区仍占掉
+            // 描述空间近一半；现在普通武器回到 120~131（参数区约 1/3 文案宽度），
+            // 只有当前武器左列确实很长时才临时变宽，不会残留到下一把武器。
             float posLeft = 0f, posRight = 0f, colC = 0f;
             var ownLabel = new Dictionary<TMP_Text, float>();
             foreach (KeyValuePair<TMP_Text, int> kv in cells)
@@ -165,11 +167,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
 
             posLeft = Mathf.Round(posLeft);
             posRight = Mathf.Round(posRight);
-            float colCMeas = Mathf.Clamp(Mathf.Round(colC), 116f, 224f); // 参数区收 1/5（用户裁决）
-            if (Geom.TryGetValue(id, out TableGeom tgF))
-                colC = Mathf.Max(tgF.ColC, colCMeas);
-            else
-                colC = colCMeas;
+            colC = Mathf.Clamp(Mathf.Round(colC), 116f, 224f); // 按当前武器实测；上限保护极端长值
 
             // 右格内容宽（含数值）<b>每次实测</b>：极端数值（如 15000000kg，本体疑似数据错误）
             // 会插进描述 —— 超出基线时由 FitDescription 让位；正常数值与基线相近不触发

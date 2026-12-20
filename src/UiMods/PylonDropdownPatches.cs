@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using TMPro;
+using UnityEngine;
 using UnityEngine.UI;
 
 namespace NuclearOptionChineseLocalizationPatch.UiMods
@@ -37,6 +38,44 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
 
         private static FieldInfo _dropdownField;
         internal static readonly HashSet<TMP_Dropdown> _tracked = new HashSet<TMP_Dropdown>();
+
+        /// <summary>
+        /// 是否为本机已装 Eroge Weapon Pack 创建的“分类+搜索”下拉弹窗。
+        ///
+        /// <para><b>为什么需要单独识别：</b>Eroge 武器包会在原生 WeaponSelector 的
+        /// <c>TMP_Dropdown.Show</c> 前缀里把它替换成运行时新建的
+        /// <c>ErogeWeaponPack.Menus.CategoryPopup : TMP_Dropdown</c>（空/Type to search/
+        /// Guns &amp; Cannons 等分类，以及子页的武器列表都由它渲染）。这个新实例不会经过
+        /// <c>WeaponSelector.PopulateOptions</c>，所以不在 <see cref="_tracked"/> 中；
+        /// 但打开时它仍会调用基类 <c>TMP_Dropdown.Show</c>，并且它的对象挂在原生下拉
+        /// template 的父节点下 —— 因此可以在 Show Postfix 里认出它继续加宽，而不会误伤
+        /// 跟挂架无关的其它下拉框。</para>
+        ///
+        /// <para>识别条件：类型名为 CategoryPopup（Eroge 命名空间）或对象名
+        /// “Eroge Categorized Loadout Menu”，且父节点等于某个已登记原生挂架下拉的
+        /// template 的父节点。任一显示名细节变了，其余条件仍能兜底。</para>
+        /// </summary>
+        internal static bool IsErogeCategoryPopup(TMP_Dropdown dd)
+        {
+            if (dd == null) return false;
+
+            System.Type type = dd.GetType();
+            bool typeMatch = type.Name == "CategoryPopup"
+                             && type.Namespace != null
+                             && type.Namespace.StartsWith("ErogeWeaponPack");
+            bool nameMatch = dd.name == "Eroge Categorized Loadout Menu";
+            if (!typeMatch && !nameMatch) return false;
+
+            Transform parent = dd.transform.parent;
+            if (parent == null) return false;
+            foreach (TMP_Dropdown native in _tracked)
+            {
+                if (native == null || native == dd) continue;
+                if (native.template != null && native.template.transform.parent == parent)
+                    return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// 目标 = WeaponSelector.PopulateOptions 的全部重载。
