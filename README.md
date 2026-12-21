@@ -13,7 +13,7 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | **适配游戏版本** | 0.35                                                       |
 | **当前插件版本** | v2.5.7                                                       |
 | **词表规模**     | 21410 条（其中 10770 条属大修类mod，默认不载入；关闭时实载 10640 条） |
-| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**23 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
+| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**45 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
 
@@ -179,34 +179,55 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 
 ### 已适配的 mod
 
-下表按**实际验证过的版本**列出。该版本上单位名、武器名、描述、HUD 与界面文本均已覆盖；
-mod 更新后原文若有改动，个别条目可能失效。
+下表列出已适配 mod 与版本；纯工具与兼容驱动不计入内容 mod。
 
-| mod | 已适配版本 | 覆盖范围 |
-| --- | --- | --- |
-| Boscali Summer | 0.3.0.0 | 新版首批 1313 条：Text/Brief、指挥 MFD/标签、新机体、百科与座舱；其余约 342 条待筛（完成度仍低，默认关闭） |
-| Rockwell B-1B Lancer | 1.1.1 | 机型名、百科描述、座舱与挂架/告警短标签 |
-| Dassault Rafale M | 1.0.6 | 机型名、百科描述与座舱文本 |
-| F-15EX/MTD | 1.2.15 | 机型名、百科描述与座舱文本 |
-| F-35C Lightning II | 2.0.5 | 机型名、百科描述与座舱文本 |
-| MiG-31B Foxhound | 2.0.4 | 机型名、百科描述与座舱文本 |
-| Su-33M Flanker-D | 1.0.13 | 机型名、百科描述与座舱文本 |
-| Aryx.Naval.Expansion | 1.0.4 | 舰船名与描述 |
-| AryxWeaponsPack | 1.1.1 | 武器名与描述 |
-| Aryx_RAH_72_Knockout | 1.1.2 | 机型名与描述 |
-| Aryx_MC260_Chimera | 1.2.1 | 机型名与描述 |
-| Aryx_F99_Shrike | 1.1.4 | 机型名与描述 |
-| Aryx_F16M_KingViper | 1.2.5 | 机型名与描述 |
-| Aryx_FS-41.Eclipse | 1.2.2 | 机型名与描述 |
-| Aryx.OA-27.Cavalier | 1.0.3 | 机型名与描述 |
-| Eroge Weapon Pack | 0.2.1 | 武器名与描述 |
-| Eroge J-35 Lansha | 0.1.32 | 机型名、描述、挂载点名与涂装名 |
-| Eroge J-36 Yulong | 0.0.17 | 机型名与描述 |
-| Eroge J-20B Weilong | 0.0.5 | 机型名与描述 |
-| Eroge Type 004 | 0.0.4 | 机型名与描述 |
-| Eroge Naval Collection | 0.1.23 | 舰船名与描述 |
-| PB-22 Trident | 1.2.1 | 机型名与描述 |
-| X-36O | 0.1.1 | 机型名与描述 |
+| mod | 已适配版本 |
+| --- | --- |
+| Boscali Summer | 0.3.0.0 |
+| Rockwell B-1B Lancer | 1.1.1 |
+| Dassault Rafale M | 1.0.6 |
+| F-15EX/MTD | 1.2.16 |
+| F-35C Lightning II | 2.0.5 |
+| MiG-31B Foxhound | 2.0.4 |
+| Su-33M Flanker-D | 1.0.13 |
+| C-31F Heavy Transport | 1.9.4 |
+| Sukhoi Su-57 Felon | 1.1.4 |
+| CFA-44 / CFA-44E Nosferatu | 2.0.58 |
+| X-02S Strike Wyvern | 2.0.51 |
+| Aerial Fleet | 2.0.55 |
+| EA-36 | 2.0.50 |
+| ADFX-02 Morgan | 2.0.51 |
+| ADA-01B ADLER | 2.0.51 |
+| ADF-01 FALKEN | 2.0.52 |
+| ASF-X Shinden II | 2.0.51 |
+| XFA-33B Fenrir | 2.0.56 |
+| F-4E Phantom II | 1.4.9 |
+| JF-17 Thunder | 1.4.1 |
+| FS-3 Ternion | 1.1.0 |
+| FS-85C Bullshark | 1.1.0 |
+| Ka50III | 0.7.2 |
+| UL-2 Airtrike | 1.2.0 |
+| P220 Primrose | 1.1.0 |
+| MiG-29 Fulcrum | 0.9.6 |
+| MiG-29SMT | 0.3.0 |
+| Solar Su-30 | 1.0.2 |
+| PB-22 Trident | 1.3.0 |
+| Aryx.Naval.Expansion | 1.0.5 |
+| AryxWeaponsPack | 1.1.3 |
+| Aryx_MC260_Chimera | 1.2.6 |
+| Aryx_F99_Shrike | 1.1.6 |
+| Aryx_F16M_KingViper | 1.2.6 |
+| Aryx_FS-41.Eclipse | 1.2.4 |
+| Aryx F-22E Strike Raptor | 1.0.6 |
+| Eroge Weapon Pack | 0.2.51 |
+| Eroge Naval Collection | 0.1.76 |
+| Aryx_RAH_72_Knockout | 1.1.2 |
+| Aryx.OA-27.Cavalier | 1.0.3 |
+| Eroge J-35 Lansha | 0.1.32 |
+| Eroge J-36 Yulong | 0.0.17 |
+| Eroge J-20B Weilong | 0.0.5 |
+| Eroge Type 004 | 0.0.4 |
+| X-36O | 0.1.1 |
 
 **大修 mod 的汉化默认关闭，需手动开启。** 配置节 `[LargeMods]` 下每个大修 mod 一项
 （当前只有 `boscali`），或在游戏里按 `F11` →「大修 mod」页签实时切换
