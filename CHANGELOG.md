@@ -11,6 +11,53 @@
 
 ---
 
+## [2.5.8] — 2026-12-26
+
+适配 Boscali Summer 0.3.0.1 重写后的出击页面：BS 已加载时跳过本插件对**原版出击页**的 UI 修复，
+避免与 BS 的新布局冲突；补译 BS 新出击页、新机体/装备与调校等首批词条，
+词表 21410 → **23969**（净增 2559；其中 BS 大修词条 13172；关闭 BS 汉化时实载 10797）。
+
+### 修复【代码】
+
+- **BS 加载时原版出击页 UI 修复冲突**：BS 0.3.0.1 以 `BS_Hangar` 重写出击页，仍复用原版
+  `AircraftSelectionMenu` 组件；本插件针对原版信息卡（`WeaponInfoCardPatches` /
+  `WeaponInfoCardStabilizer`）、挂架下拉（`PylonDropdownPatches`）与弹出列表
+  （`PylonDropdownPopupPatches`）的布局补丁会在 BS 克隆页上继续改布局。
+  新增 `BoscaliUiCompat`：以 `LargeMods.BoscaliSummer.Installed` 为判据，**BS 加载后跳过这些
+  原版 UI 修复**，布局交由 BS 自管，只保留文本翻译；未装 BS 时原版修复照常生效。
+  覆盖 DLL 后需重启游戏。
+
+### 数据
+
+- **BS 0.3.0.1 补译（+2452 条，七批）**：新出击页/设置/载具配置界面（`BS:Title`、`BS:Label`、
+  `BS:Text`、`Title`、`Label`、`Caption`、`Name`、`Text` 等），新机体/装备名称
+  （`CH-56 Condor`、`RH-68 Sparrowhawk`、`FS-76 Black Kite`、`HX-42 Lingfeng`、
+  `VX-77 Stargazer`、`CB-43 Petrel` 等）、挂点、调校部件与涂装名；旧 BS 词表中语境一致的
+  译文按 scope 自动复用。第二批（+218 条）补入用户实机运行后仍可见的战地服务台、阵营面板、
+  空中/地面编组、天气/网络/太空行动说明、动态对比（`Delta` 模板）与机体事实栏。新增词条
+  全部归 `data/mods/boscali/`，关闭 BS 汉化时整目录不载入。第三批（+790 条）复用旧 BS
+  战地手记/事件简报中已有且语境一致的译文，并补译阵营事件简报、空中编队/工厂动态模板、
+  战地手记 UI、新武器名称与引导页残留。第四批（+285 条）补齐新机体百科全文与分段
+  （Shuriken 倾转旋翼、CH-56 天空吊车、哥伦比亚隐身战机、VX-77 炮艇机、Manta-BWB 轰炸机、
+  核动力重型机等）、新机体挂点/Caption 中英文残留、涂装/事实栏/对比项。第五批（+120 条）
+  修复百科正文实际经 `Text`/`BS:Text` 作用域渲染而此前译键只落在 `Description` 的“已译未
+  载入”问题，补齐 RH-68/SV-78 等新机体百科全文、战地手记长文与`报告代号`、说明字段。
+  第六批（+305 条）补齐新武器/吊舱提示条（Description / UnitDescription / Text 三域）：
+  Glaive 巡飞弹、XQ-58V Remora、MQ-14 Saker、Sloplent、CIWS 炮塔、DRFM 诱饵、副油箱、
+  70 mm 箭霰弹炮荚、石墨云撒布器、温压弹、多孔径瞄准吊舱、冲压涡轮、Fenrir 滑翔翼、
+  钻地弹等全文；并补战地指挥条、DEFCON/搜救播报、挂架分类与工厂动态读数。第七批（+47 条）
+  补齐新增 KF-21 猎鹰（涂装/挂点/百科/M61A2 火神炮）、MC-260 奇美拉新设计说明与
+  军械/涂装名称中的可读代号；同时把 KF-21、MC-260 与相关通用涂装/挂点/军械词条从
+  `data/mods/boscali/` 迁入默认词表，未安装 BS 时也能正常载入。
+- **杂项词条（+107 条）**：ADF-11F 渡鸦/武器无人机、OA-27 骑士、Aryx RAH-72 击倒者、
+  KF-21 各涂装、HUD 燃油/干扰弹模板等。
+- **说明**：启动/自检屏等非文案项仍按快照后续补；纯代号、
+  内部 ID 与按键绑定按约定保留原文。
+- **适配列表同步**：README 已适配 mod 表按实际 DLL/安装包归类——KF-21 Boramae、AGM84H、
+  PL-10/15/16E/17E、Shahed136、YJ-18、YJ20ASBM、Eroge Weapon Pack Additional Missiles
+  等子插件统一归入 `Eroge Weapon Pack`（实际 DLL `ErogeWeaponPack_v0.3.3.1.dll`）一行；
+  同步更新 F-4E Phantom II（1.5.0）与 JF-17 Thunder（0.35 Compat 1.21.6）当前版本。
+
 ## [2.5.7] — 2026-12-21
 
 补译新 mod 更新带来的新机体与武器文本，并让机库下方选择列表只显示原厂短代号
