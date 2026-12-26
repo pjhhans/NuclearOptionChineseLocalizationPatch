@@ -1,4 +1,7 @@
 {
+  "~+${#}M per min": "每分钟 +${#}M",
+  "~+{#.#} factories": "+{#.#} 工厂",
+  "~+{#.#} factories per min": "每分钟 +{#.#} 工厂",
   "~BRA {#}, {#} KILOMETRES, {#} METRES": "方位 {#}，{#} 公里，{#} 米",
   "~BRA {#}, {#} KILOMETRES, {#} METRES, BEAMING": "方位 {#}，{#} 公里，{#} 米，照射中",
   "~BRA {#}, {#} KILOMETRES, {#} METRES, COLD": "方位 {#}，{#} 公里，{#} 米，冷态",
@@ -11,6 +14,7 @@
   "~Command copies.": "指挥部收到。",
   "~Command copies. Passing it to another flight.": "指挥部收到。正在转给另一支飞行队。",
   "~Command. Enemy vessel sunk, {*}.": "指挥部。敌方舰艇被击沉，{0}。",
+  "~DEPLOY spawns at your nearest base for Front #{#}.": "部署会生成在距 {#} 号前线最近的己方基地。",
   "~ENEMY BUILDUP TARGETING {*}.": "敌方正在{0}方向集结。",
   "~ENEMY OFFENSIVE TARGETING {*}.": "敌方攻势正在打击{0}。",
   "~Enemy buildup targeting {*}.": "敌方正在{0}方向集结。",
@@ -80,6 +84,14 @@
   "~TAXI APPROVED, HOLD SHORT OF {#}": "允许滑行，在 {#} 号跑道外等待",
   "~TOWER, FIELD IS OPEN. REPORT READY FOR TAXI.": "塔台，机场已开放。报告准备滑行。",
   "~WATCH YOUR SECTOR.": "注意你的扇区。",
+  "~{#.#} factories": "{#.#} 工厂",
+  "~{#} OF {#} AIRBORNE": "已升空 {#} / {#} 架",
+  "~{#} PACKAGES": "{#} 个空中包",
   "~{#} SWITCHED OFF FOR THIS MISSION": "本任务关闭 {#} 项",
+  "~{#} factories +{#}.{#} synthetic": "{#} 座工厂 +{#}.{#} 合成产能",
+  "~{#}.{#}x less": "少 {#}.{#} 倍",
+  "~{#}.{#}x more": "多 {#}.{#} 倍",
+  "~{#}x less": "少 {#} 倍",
+  "~{#}x more": "多 {#} 倍",
   "~{#}–{#} OF {#}": "{#}–{#} / 共 {#}"
 }
