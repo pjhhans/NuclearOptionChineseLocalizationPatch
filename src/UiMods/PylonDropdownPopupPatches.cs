@@ -37,7 +37,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         [HarmonyPostfix]
         internal static void Postfix(TMP_Dropdown __instance)
         {
-            if (!PylonDropdownPatches.Enabled) return;
+            if (!PylonDropdownPatches.Enabled || BoscaliUiCompat.SuppressVanillaSortieFixes) return;
 
             // 原版武器下拉由 PopulateOptions 登记进 _tracked；Eroge 武器包会另建
             // CategoryPopup（分类/搜索菜单）替代原生弹出列表，它不在 _tracked 中。

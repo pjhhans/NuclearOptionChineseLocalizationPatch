@@ -97,7 +97,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         [HarmonyPostfix]
         internal static void Postfix(object __instance)
         {
-            if (!Enabled || _dropdownField == null) return;
+            if (!Enabled || _dropdownField == null || BoscaliUiCompat.SuppressVanillaSortieFixes) return;
 
             try
             {

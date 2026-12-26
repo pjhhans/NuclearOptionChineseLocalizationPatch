@@ -68,7 +68,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         [HarmonyPostfix]
         private static void Postfix(object __instance)
         {
-            if (!Enabled)
+            if (!Enabled || BoscaliUiCompat.SuppressVanillaSortieFixes)
                 return;
 
             try

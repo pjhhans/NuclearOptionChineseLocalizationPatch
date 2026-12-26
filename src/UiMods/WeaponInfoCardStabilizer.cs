@@ -32,7 +32,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         [HarmonyPostfix]
         private static void Postfix(object __instance)
         {
-            if (!WeaponInfoCardPatches.Enabled)
+            if (!WeaponInfoCardPatches.Enabled || BoscaliUiCompat.SuppressVanillaSortieFixes)
                 return;
 
             try
