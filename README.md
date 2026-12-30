@@ -11,9 +11,9 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 | 区块             | 内容                                                         |
 | ---------------- | ------------------------------------------------------------ |
 | **适配游戏版本** | 0.35                                                       |
-| **当前插件版本** | v2.5.8                                                       |
-| **词表规模**     | 23978 条（其中 13171 条属大修类mod，默认不载入；关闭时实载 10807 条） |
-| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**47 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
+| **当前插件版本** | v2.5.9                                                       |
+| **词表规模**     | 24946 条（其中 13170 条属大修类mod，默认不载入；关闭时实载 11776 条） |
+| **翻译覆盖**     | 座舱 HUD、主菜单与联机大厅、工坊界面、任务编辑器、设置菜单、教程弹窗、机场与航路点名称、载具与武器描述、击杀战报、任务播报；**54 个第三方 mod**（见下；其中大修 mod 的汉化默认关闭，需手动开启） |
 | **安装方式**     | 解压到 `BepInEx/plugins/`                                    |
 | **前提**         | 已安装 BepInEx 5（x64）                                      |
 
@@ -179,69 +179,73 @@ Nuclear Option 的**非官方**简体中文本地化插件，基于 BepInEx 5。
 
 ### 已适配的 mod
 
-下表列出已适配 mod 与版本；纯工具与兼容驱动不计入内容 mod。
+下表列出全部已适配的 mod 与版本（包含历史适配项）；纯工具与兼容驱动不计入内容 mod。
 
 | mod | 已适配版本 |
 | --- | --- |
-| Boscali Summer | 0.3.0.1 |
-| Rockwell B-1B Lancer | 1.1.6 |
-| Dassault Rafale M | 1.0.12 |
-| F-15EX/MTD | 1.2.23 |
-| F-35C Lightning II | 2.0.11 |
-| MiG-31B Foxhound | 2.0.10 |
-| Su-33M Flanker-D | 1.0.20 |
-| C-31F Heavy Transport | 1.9.15 |
-| Sukhoi Su-57 Felon | 1.1.9 |
-| CFA-44 / CFA-44E Nosferatu | 2.0.68 |
-| X-02S Strike Wyvern | 2.0.57 |
-| Aerial Fleet | 2.0.57 |
-| EA-36 | 2.0.56 |
-| ADFX-02 Morgan | 2.0.57 |
 | ADA-01B ADLER | 2.0.58 |
 | ADF-01 FALKEN | 2.0.59 |
-| ASF-X Shinden II | 2.0.59 |
-| XFA-33B Fenrir | 2.0.63 |
-| XFA-27 Scarface | 1.0.3 |
 | ADF-11F Raven | 1.0.2 |
+| ADFX-02 Morgan | 2.0.57 |
+| Aerial Fleet | 2.0.59 |
+| Aryx F-16M King Viper | 1.2.7 |
+| Aryx F-22E Strike Raptor | 1.0.6 |
+| Aryx F-99 Shrike | 1.1.8 |
+| Aryx FS-41 Eclipse | 1.2.5 |
+| Aryx MC-260 Chimera | 1.2.9 |
+| Aryx Naval Expansion | 1.0.5 |
+| Aryx OA-27 Cavalier | 1.0.4 |
+| Aryx RAH-72 Knockout | 1.1.4 |
+| Aryx Weaponry Expansion | 1.1.3 |
+| ASF-X Shinden II | 2.0.61 |
+| Boscali Summer | 0.3.0.1 |
+| C-31F Heavy Transport | 1.10.0 |
+| CFA-44 / CFA-44E Nosferatu | 2.0.71 |
+| Dassault Mirage 4000 | 1.1.8 |
+| Dassault Rafale M | 1.0.14 |
+| EA-36 | 2.0.56 |
+| Eroge J-20A Weilong | 0.1.3 |
+| Eroge J-35 Lansha | 0.2.6 |
+| Eroge J-36 Yulong | 0.1.4 |
+| Eroge Naval Collection | 0.2.0 |
+| Eroge Type 004 | 0.0.4 |
+| Eroge Weapon Pack | 0.3.6.1 |
+| F-15EX/MTD | 1.2.29 |
+| F-16XL Strike Viper | 1.0.13 |
+| F-35C Lightning II | 2.0.12 |
 | F-4E Phantom II | 1.5.0 |
-| JF-17 Thunder | 0.35 Compat 1.21.6 |
+| FB-22 Strike Raptor | 1.0.4 |
 | FS-3 Ternion | 1.1.0 |
 | FS-85C Bullshark | 1.1.0 |
+| J-16 Strike Flanker | 0.35 Flagship Compat 1.0.0 |
+| J-20S Weilong | 1.2.6 |
+| JF-17 Thunder | 0.35 Compat 1.21.6 |
 | Ka50III | 0.7.2 |
-| UL-2 Airtrike | 1.2.0 |
-| P220 Primrose | 1.1.0 |
 | MiG-29 Fulcrum | 0.9.6 |
 | MiG-29SMT | 0.3.0 |
-| Solar Su-30 | 1.0.2 |
+| MiG-31B Foxhound | 2.0.10 |
+| P220 Primrose | 1.1.0 |
 | PB-22 Trident | 1.3.0 |
-| Aryx.Naval.Expansion | 1.0.5 |
-| AryxWeaponsPack | 1.1.3 |
-| Aryx_MC260_Chimera | 1.2.9 |
-| Aryx_F99_Shrike | 1.1.8 |
-| Aryx_F16M_KingViper | 1.2.7 |
-| Aryx_FS-41.Eclipse | 1.2.5 |
-| Aryx F-22E Strike Raptor | 1.0.6 |
-| Eroge Weapon Pack | 0.3.3.1 |
-| Eroge Naval Collection | 0.1.76 |
-| Aryx_RAH_72_Knockout | 1.1.4 |
-| Aryx.OA-27.Cavalier | 1.0.4 |
-| Eroge J-35 Lansha | 0.1.32 |
-| Eroge J-36 Yulong | 0.0.17 |
-| Eroge J-20B Weilong | 0.0.5 |
-| Eroge Type 004 | 0.0.4 |
+| Rockwell B-1B Lancer | 1.1.6 |
+| Saab JAS 39E Gripen | 1.0.5 |
+| Solar Su-30 | 1.0.2 |
+| Su-33M Flanker-D | 1.0.31 |
+| Su-47 Berkut | 1.1.5 |
+| Sukhoi Su-57 Felon | 1.1.10 |
+| UL-2 Airtrike | 1.2.0 |
+| X-02S Strike Wyvern | 2.0.60 |
 | X-36O | 0.1.1 |
+| XFA-27 Scarface | 1.0.6 |
+| XFA-33B Fenrir | 2.0.67 |
 
-> **归类口径**：按实际 DLL / 安装包归并。`Eroge Weapon Pack`（`ErogeWeaponPack_v0.3.3.1.dll`）
-> 在运行时还会以子插件名加载 `AGM84H`、`PL-10`、`PL-15`、`PL-16E`、`PL-17E`、`Shahed136`、
-> `YJ-18`、`YJ20ASBM`、`Eroge Weapon Pack Additional Missiles` 与 `KF-21 Boramae` 等条目，
-> 均归入本行，不单独列出。
+> `Eroge Weapon Pack` 包含 AGM84H、PL-10/15/16E/17E、Shahed136、YJ-18、YJ20ASBM、Additional Missiles、KF-21 Boramae 等子插件；`C-31F Heavy Transport` 附带 `C-31F ERS compatibility`（1.10.0）与 `Harpy Landing ERS`（1.6.0）组件，不单独计为 mod。
 
 **大修 mod 的汉化默认关闭，需手动开启。** 配置节 `[LargeMods]` 下每个大修 mod 一项
 （当前只有 `boscali`），或在游戏里按 `F11` →「大修 mod」页签实时切换
 （切换后自动重载词表，立即生效）。
 
 关掉（默认）时：它的词条不再生效、`data/mods/<mod>/` **整个目录不载入**
-（以 Boscali Summer 为例：词表 23978 → **10807** 条）、屏幕上已有的该 mod 中文还原成英文。
+（以 Boscali Summer 为例：词表 24946 → **11776** 条）、屏幕上已有的该 mod 中文还原成英文。
 
 > 为什么默认关：这类大修 mod 的汉化完成度还低 —— **字体错位**（自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）与**语义误译**（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。与其默认开着让你撞见错位与错译，不如交给你看过实际效果再决定。
 
@@ -299,19 +303,21 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 | UI          | `WidenWeaponDropdown`   | `true`  | 挂架武器下拉列表宽度自适应 + 滚动条方向修复（见「界面修整」）                          |
 | UI          | `FixWeaponInfoCard`     | `true`  | 基地武器信息卡几何稳定：切换武器时参数不漂移（见「界面修整」）                           |
 | UI          | `FixPhysicalThreatAnchor` | `true` | Physical3D HUD 威胁告警列表屏幕边界修复：越界时按实际文字包围盒推回安全区（见「界面修整」），重启生效 |
-| Diagnostics | `VerboseLogging`        | `false` | 调试级日志。翻译在渲染路径上被高频调用，仅排障时开                                 |
+| Diagnostics | `RuntimeLogging`        | `false` | **运行期日志总开关**：启动完成后的 Info/Warn/Error、调试与信息卡明细均需开启本项；启动日志始终保留 |
+| Diagnostics | `VerboseLogging`        | `false` | 调试级日志（需 `RuntimeLogging` 开启；F11 勾选时会自动打开总开关）。仅排障时开 |
+| Diagnostics | `InfoCardLayoutLog`     | `false` | `[信息卡·表格]` 布局/描述适配明细日志（需 `RuntimeLogging` 开启；F11 勾选时会自动打开总开关） |
 | Diagnostics | `LogMisses`             | `false` | 把未翻译文本累积到 `missing.json` / `untranslated.json`。**默认关**，见下 |
 | Diagnostics | `ScopeProbe`            | `false` | 作用域探针：记录「本该属于某个大修 mod、却没拿到它的作用域前缀」的文本与完整父链。仅排查 mod 隔离问题用 |
 | LargeMods   | `boscali`               | `false` | 是否翻译 Boscali Summer。**默认关**（完成度低）；开启后其词表才载入。未检测到该 mod 时本项无效 |
 | Performance | `ScanIntervalSeconds`   | `0`     | 兜底扫描间隔（秒）。`0` = **关闭兜底扫描**（默认）；> 0 时作为窗口滑块的初值             |
 | Performance | `TranslationCacheLimit` | `20000` | 翻译结果缓存条目上限。`0` 表示禁用缓存（不推荐）                                |
 
-**安装后的默认状态：只开翻译。** 兜底扫描、调试日志、漏译记录、最近命中、性能探针（需要额外性能）、**大修 mod 汉化** **全部默认关闭** ——
+**安装后的默认状态：只开翻译。** 兜底扫描、运行期日志、调试日志、信息卡布局日志、漏译记录、最近命中、性能探针（需要额外性能）、**大修 mod 汉化** **全部默认关闭** ——
 
 插件唯一的常驻成本就是中文字体图集。需要排查问题或给作者报漏翻时，在 `F11` 窗口里逐项打开即可  
 （改动立即生效，配置文件的改动则需重启游戏；大修 mod 开关例外 —— 在窗口里切换会自动重载词表，立即生效）。
 
-三个开关关掉后**并非不可用**，只是要先手动打开：
+这些开关关掉后**并非不可用**，只是要先手动打开：
 
 | 诊断项               | 默认 | 关掉后仍照常工作的部分                         | 重开方式                           |
 | -------------------- | ---- | ---------------------------------------------- | ---------------------------------- |
@@ -526,7 +532,7 @@ python tools/analyze_probe.py "<插件目录>/probe-<时间>.csv"
 >
 > 现在新增/大修的 mod 会按 `mods/<mod>/` 独立成目录并隔离（见上表），不再混入原版词表。
 > 已迁出的只有 Boscali Summer —— 它有 7560 条**裸键**没有 `BS:` 前缀、无从按作用域分文件，
-> 只能按目录整体隔离：关掉它时整个目录不载入（词表 23978 → 10807 条），界面上该 mod 的中文也一并还原成英文。
+> 只能按目录整体隔离：关掉它时整个目录不载入（词表 24946 → 11776 条），界面上该 mod 的中文也一并还原成英文。
 > 其余小 mod（Aryx / Eroge / PB-22 等）体积小、更新少，仍留在原版词表里，暂不单独成目录。
 
 > `misc.json` 是代码里的兜底分类（`FALLBACK_CATEGORY`）：某个作用域没进
