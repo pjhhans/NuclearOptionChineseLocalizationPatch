@@ -70,13 +70,13 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
                     "gc0,gc1,gc2,kb_per_s,b_per_call,b_per_frame");
                 _writer.Flush();
                 _rows = 0;
-                Log.Info("探针落盘已开始：" + _path);
+                Log.DiagInfo("探针落盘已开始：" + _path);
             }
             catch (Exception e)
             {
                 _broken = true;
                 _writer = null;
-                Log.Warn("探针落盘不可用（不影响翻译）：" + e.Message);
+                Log.DiagWarn("探针落盘不可用（不影响翻译）：" + e.Message);
             }
         }
 
@@ -97,7 +97,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             {
                 _writer = null;
             }
-            Log.Info($"探针落盘结束：{_path}（{_rows} 个窗口，{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）");
+            Log.DiagInfo($"探针落盘结束：{_path}（{_rows} 个窗口，{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）");
         }
 
         /// <summary>
@@ -149,7 +149,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
                 _broken = true;
                 try { _writer?.Dispose(); } catch { }
                 _writer = null;
-                Log.Warn("探针落盘中途失效（不影响翻译）：" + e.Message);
+                Log.DiagWarn("探针落盘中途失效（不影响翻译）：" + e.Message);
             }
         }
 

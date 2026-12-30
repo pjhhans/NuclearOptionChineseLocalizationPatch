@@ -133,7 +133,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             // 探针与落盘同生共死：面板只留最近一秒，而判断「每帧吃多少毫秒」需要整段的分布。
             if (enabled) ProbeDump.Open();
             else ProbeDump.Close();
-            Log.Info(enabled
+            Log.DiagInfo(enabled
                 ? "性能探针已开启（测量期间有额外计时开销，仅供取样）。"
                 : "性能探针已关闭。");
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -163,7 +163,7 @@ namespace NuclearOptionChineseLocalizationPatch.Resources
 
                 int pages = Font.atlasTextures == null ? 0 : Font.atlasTextures.Length;
                 int chars = Font.characterLookupTable == null ? 0 : Font.characterLookupTable.Count;
-                Diagnostics.Log.Info($"字形覆盖：{sb}｜图集 {pages} 页 / 已加载 {chars} 字 / {AtlasWidth}×{AtlasHeight}");
+                Diagnostics.Log.StartupInfo($"字形覆盖：{sb}｜图集 {pages} 页 / 已加载 {chars} 字 / {AtlasWidth}×{AtlasHeight}");
             }
             catch (Exception ex)
             {

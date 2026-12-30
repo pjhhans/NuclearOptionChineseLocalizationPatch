@@ -9,11 +9,13 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
     internal sealed class ModSettings
     {
         internal readonly ConfigEntry<bool> Enabled;
+        internal readonly ConfigEntry<bool> RuntimeLogging;
         internal readonly ConfigEntry<bool> VerboseLogging;
         internal readonly ConfigEntry<string> ToggleWindowHotkey;
         internal readonly ConfigEntry<string> ReloadDataHotkey;
         internal readonly ConfigEntry<int> TranslationCacheLimit;
         internal readonly ConfigEntry<bool> LogMisses;
+        internal readonly ConfigEntry<bool> InfoCardLayoutLog;
         internal readonly ConfigEntry<float> ScanIntervalSeconds;
         internal readonly ConfigEntry<bool> WidenWeaponDropdown;
         internal readonly ConfigEntry<bool> FixWeaponInfoCard;
@@ -43,7 +45,20 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
 
             VerboseLogging = config.Bind(
                 "Diagnostics", "VerboseLogging", false,
-                "输出调试级日志。翻译路径在渲染期间被高频调用，日常使用请保持关闭。");
+                "输出调试级日志（需同时开启 RuntimeLogging）。翻译路径在渲染期间被高频调用，日常使用请保持关闭。");
+
+            InfoCardLayoutLog = config.Bind(
+                "Diagnostics", "InfoCardLayoutLog", false,
+                "输出信息卡表格布局适配明细日志（[信息卡·表格]）。默认关闭："
+                + "描述适配会随尺寸/内容变化反复重算，逐条写盘会淹没真正需要定位的异常。"
+                + "需同时开启 RuntimeLogging；仅排查基地武器信息卡布局时在 F11 窗口或配置里打开。");
+
+            RuntimeLogging = config.Bind(
+                "Diagnostics", "RuntimeLogging", false,
+                "运行期日志总开关（Info/Warn/Error 及子开关控制的日志）。默认关闭："
+                + "启动阶段（插件 Awake）的版本、词表载入、字体预热、Harmony 自检等启动日志不受影响；"
+                + "启动完成后的所有运行期日志只有打开本开关才会输出。"
+                + "排查运行期问题或查看 InfoCard 明细时在 F11 窗口或配置里打开。");
 
             LogMisses = config.Bind(
                 "Diagnostics", "LogMisses", false,
@@ -162,6 +177,27 @@ namespace NuclearOptionChineseLocalizationPatch.Configuration
         internal void PersistScopeProbe(bool value)
         {
             if (ScopeProbe != null && ScopeProbe.Value != value) ScopeProbe.Value = value;
+        }
+
+        /// <summary>
+        /// 把「信息卡表格布局日志」开关写回配置（F11 窗口切换后调用）。
+        /// 默认关闭，只在排查信息卡描述适配时打开，避免填满日志。
+        /// </summary>
+        internal void PersistInfoCardLayoutLog(bool value)
+        {
+            if (InfoCardLayoutLog != null && InfoCardLayoutLog.Value != value) InfoCardLayoutLog.Value = value;
+        }
+
+        /// <summary>把「调试级日志」开关写回配置（F11 窗口切换后调用）。</summary>
+        internal void PersistVerboseLogging(bool value)
+        {
+            if (VerboseLogging != null && VerboseLogging.Value != value) VerboseLogging.Value = value;
+        }
+
+        /// <summary>把「运行期日志总开关」写回配置（F11 窗口切换后调用）。</summary>
+        internal void PersistRuntimeLogging(bool value)
+        {
+            if (RuntimeLogging != null && RuntimeLogging.Value != value) RuntimeLogging.Value = value;
         }
 
         /// <summary>

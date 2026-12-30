@@ -361,8 +361,57 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                 }
             }
 
-            bool verbose = GUILayout.Toggle(Log.Verbose, " 输出调试级日志（写盘频繁，仅排障时开）");
-            Log.Verbose = verbose;
+            bool runtimeLog = GUILayout.Toggle(Log.Runtime,
+                " 输出运行期日志（默认关；启动日志始终保留，开启后才输出 Info/Warn/Error）");
+            if (runtimeLog != Log.Runtime)
+            {
+                Log.Runtime = runtimeLog;
+                Configuration.ModSettings settings = LocalizationPlugin.Settings;
+                if (settings != null) settings.PersistRuntimeLogging(runtimeLog);
+                Log.DiagInfo(runtimeLog
+                    ? "已开启运行期日志（Info/Warn/Error），设置已保存。"
+                    : "已关闭运行期日志（启动日志仍输出；信息卡/调试/探针子开关保留但不会输出常规日志），设置已保存。");
+            }
+
+            bool verbose = GUILayout.Toggle(Log.Verbose,
+                " 输出调试级日志（默认关；开启时自动打开运行期日志，写盘频繁）");
+            if (verbose != Log.Verbose)
+            {
+                Log.Verbose = verbose;
+                Configuration.ModSettings settings = LocalizationPlugin.Settings;
+                if (settings != null)
+                {
+                    settings.PersistVerboseLogging(verbose);
+                    if (verbose && !Log.Runtime)
+                    {
+                        Log.Runtime = true;
+                        settings.PersistRuntimeLogging(true);
+                        Log.DiagInfo("已自动开启运行期日志总开关。");
+                    }
+                }
+                Log.DiagInfo(verbose ? "已开启调试级日志，设置已保存。" : "已关闭调试级日志，设置已保存。");
+            }
+
+            bool infoCardLog = GUILayout.Toggle(Log.InfoCardLayout,
+                " 输出信息卡表格布局日志（默认关；开启时自动打开运行期日志，仅排查描述适配时用）");
+            if (infoCardLog != Log.InfoCardLayout)
+            {
+                Log.InfoCardLayout = infoCardLog;
+                Configuration.ModSettings settings = LocalizationPlugin.Settings;
+                if (settings != null)
+                {
+                    settings.PersistInfoCardLayoutLog(infoCardLog);
+                    if (infoCardLog && !Log.Runtime)
+                    {
+                        Log.Runtime = true;
+                        settings.PersistRuntimeLogging(true);
+                        Log.DiagInfo("已自动开启运行期日志总开关。");
+                    }
+                }
+                Log.DiagInfo(infoCardLog
+                    ? "已开启信息卡表格布局日志（[信息卡·表格]），设置已保存。"
+                    : "已关闭信息卡表格布局日志，设置已保存。");
+            }
 
             // 大修 mod 的开关不在这里 —— 它在独立的「大修 mod」页签（见 DrawLargeMods）。
 

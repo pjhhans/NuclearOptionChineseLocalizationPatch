@@ -81,11 +81,11 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (_seen.Add(key)) _used++;
 
             string trimmed = original.Length > 50 ? original.Substring(0, 50) + "…" : original;
-            Log.Info("[作用域探针] 「" + trimmed + "」→ [" + scope + "]"
+            Log.DiagInfo("[作用域探针] 「" + trimmed + "」→ [" + scope + "]"
                      + "  ModOf=" + (modId ?? "null")
                      + "  总开关=" + (modScopeEnabled ? "开" : "关")
                      + "  父链最深层命中=" + (hitDepth >= 0 ? hitDepth.ToString() : "无"));
-            Log.Info("[作用域探针]   父链：" + chain);
+            Log.DiagInfo("[作用域探针]   父链：" + chain);
         }
 
         /// <summary>
@@ -122,7 +122,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
                 sb.Append("(前缀=").Append(string.Join("/", m.RootNamePrefixes ?? new string[0])).Append(')');
             }
 
-            Log.Info("[作用域探针·时机] 节点=" + nodeName
+            Log.DiagInfo("[作用域探针·时机] 节点=" + nodeName
                      + "  父节点=" + (parentName ?? "<无>")
                      + "  父链最深命中=" + hitDepth
                      + "  ModOf=" + (modHit ? "命中" : "★null")
@@ -145,7 +145,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (!Enabled) return;
             if (_healUsed >= 40) return;
             _healUsed++;
-            Log.Info("[作用域探针·自愈] 节点=" + nodeName
+            Log.DiagInfo("[作用域探针·自愈] 节点=" + nodeName
                      + "  先前判为非 mod，重算命中=" + modId
                      + "  当前父链最深命中=" + hitDepth);
         }
@@ -168,7 +168,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (!Enabled) return;
             if (string.IsNullOrEmpty(panelKey)) return;
             if (!_rootsSeen.Add(panelKey)) return;
-            Log.Info("[作用域探针·容器] 关键层=" + panelKey
+            Log.DiagInfo("[作用域探针·容器] 关键层=" + panelKey
                      + "  样本=" + nodeName + "  父链：" + chain);
         }
 
@@ -181,7 +181,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (!Enabled) return;
             if (_fitUsed >= 30) return;
             _fitUsed++;
-            Log.Info("[溢出适配] 节点=" + nodeName
+            Log.DiagInfo("[溢出适配] 节点=" + nodeName
                      + "  需要高=" + need.ToString("F0") + "  控件高=" + box.ToString("F0")
                      + "  缩放=" + scale.ToString("F2"));
         }
@@ -198,7 +198,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
         internal static void NoteHoldScope(string scope, string original)
         {
             if (!_holdScopes.Add(scope + "\u0001" + original)) return;
-            Log.Info("[按住来源] scope=" + scope + "  原文=" + original);
+            Log.DiagInfo("[按住来源] scope=" + scope + "  原文=" + original);
         }
 
         private static readonly System.Collections.Generic.HashSet<string> _holdScopes =
@@ -217,7 +217,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (!Enabled) return;
             if (_ringUsed >= 40) return;
             _ringUsed++;
-            Log.Info("[环形诊断] 路径=" + path
+            Log.DiagInfo("[环形诊断] 路径=" + path
                      + "  原文=" + original
                      + "  scope=" + scope
                      + "  ModOf=" + (modHit ? "命中" : "null")
@@ -226,7 +226,7 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             // 把那个容器名补进 LargeMod.RootNamePrefixes，动画一开始就能正确归属。
             if (!modHit && !string.IsNullOrEmpty(chain))
             {
-                Log.Info("[环形诊断]   父链：" + chain);
+                Log.DiagInfo("[环形诊断]   父链：" + chain);
             }
         }
 
@@ -296,8 +296,8 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
                 verdict = "整条父链都没有 mod 根节点 —— 判定时该文本尚未挂进 mod 子树";
             }
 
-            Log.Info("[作用域探针] 「" + trimmed + "」→ 作用域 [" + scope + "]　" + verdict);
-            Log.Info("[作用域探针]   父链：" + chain);
+            Log.DiagInfo("[作用域探针] 「" + trimmed + "」→ 作用域 [" + scope + "]　" + verdict);
+            Log.DiagInfo("[作用域探针]   父链：" + chain);
         }
 
         /// <summary>累积跳过（判为本体文本）的条数。用于核对「残余英文是不是压根不属于 mod」。</summary>

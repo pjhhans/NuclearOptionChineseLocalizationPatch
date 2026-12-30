@@ -74,7 +74,7 @@ namespace NuclearOptionChineseLocalizationPatch.Resources
                 _pending.Enqueue(new string(all, i, n));
             }
 
-            Diagnostics.Log.Info("中文字体预热开始：唯一汉字 " + _totalChars
+            Diagnostics.Log.StartupInfo("中文字体预热开始：唯一汉字 " + _totalChars
                                  + " 个，分 " + ((_totalChars + BatchSize - 1) / BatchSize) + " 批。");
         }
 
@@ -89,7 +89,7 @@ namespace NuclearOptionChineseLocalizationPatch.Resources
                 if (_totalChars > 0)
                 {
                     _finished = true;
-                    Diagnostics.Log.Info("中文字体预热完成：已灌入 " + _addedChars + " 字。");
+                    Diagnostics.Log.StartupInfo("中文字体预热完成：已灌入 " + _addedChars + " 字。");
                 }
                 return;
             }
@@ -109,14 +109,14 @@ namespace NuclearOptionChineseLocalizationPatch.Resources
                 {
                     // 整批都没加进去：字体资产可能不支持动态扩充。
                     // 直接放弃，别每帧白跑 —— 那才是真的会拖慢游戏。
-                    Diagnostics.Log.Warn("字体预热中止：字体资产无法动态扩充字形。");
+                    Diagnostics.Log.StartupWarn("字体预热中止：字体资产无法动态扩充字形。");
                     _pending.Clear();
                     _finished = true;
                 }
             }
             catch (Exception ex)
             {
-                Diagnostics.Log.Warn("字体预热异常（已停止）：" + ex.Message);
+                Diagnostics.Log.StartupWarn("字体预热异常（已停止）：" + ex.Message);
                 _pending.Clear();
                 _finished = true;
             }

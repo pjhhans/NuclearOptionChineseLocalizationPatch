@@ -27,7 +27,7 @@ namespace NuclearOptionChineseLocalizationPatch
     {
         internal const string Guid = "com.nuclearoption.zhcn.localization";
         internal const string PluginName = "Nuclear Option Chinese Localization Patch";
-    internal const string PluginVersion = "2.5.8";
+    internal const string PluginVersion = "2.5.9";
 
         // ------------------------------------------------------------------
         // 数据一律挂在静态属性上。
@@ -53,9 +53,13 @@ namespace NuclearOptionChineseLocalizationPatch
         private void Awake()
         {
             Log.Bind(Logger);
+            // 启动阶段日志始终输出；Awake 结束后由 RuntimeLogging 总开关接管。
+            Log.StartupPhase = true;
 
             Settings = new ModSettings(Config);
+            Log.Runtime = Settings.RuntimeLogging.Value;
             Log.Verbose = Settings.VerboseLogging.Value;
+            Log.InfoCardLayout = Settings.InfoCardLayoutLog.Value;
             Settings.ApplyLargeMods();
             Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
 
@@ -99,7 +103,10 @@ namespace NuclearOptionChineseLocalizationPatch
                      + $"，最近命中 {(Localizer != null && Localizer.CaptureRecent ? "开" : "关")}"
                      + $"，兜底扫描 {(Ui.SettingsWindow.ScanEnabled ? "开" : "关")}"
                      + $"，调试日志 {(Log.Verbose ? "开" : "关")}"
+                     + $"，信息卡布局日志 {(Log.InfoCardLayout ? "开" : "关")}"
+                     + $"，运行期日志 {(Log.Runtime ? "开" : "关")}"
                      + "。（默认只开翻译；需要报漏翻时请在 F11 窗口里打开「累积漏译」）");
+            Log.StartupPhase = false;
         }
 
         private static float ClampInterval(float seconds)
@@ -125,6 +132,8 @@ namespace NuclearOptionChineseLocalizationPatch
             // 是否载入该 mod 的专用数据文件（bs.json 之类）。
             Settings.ApplyLargeMods();
             Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
+            Log.InfoCardLayout = Settings.InfoCardLayoutLog.Value;
+            Log.Runtime = Settings.RuntimeLogging.Value;
 
             bool tableOk = Table.Load(PluginPaths.BaseDir);
             Exclusions.LoadFile(PluginPaths.ExclusionsFile);
