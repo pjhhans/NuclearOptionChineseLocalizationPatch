@@ -145,7 +145,18 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             // 而参数区已经可见 → 长描述横跨参数列（AGM-48 实机错位）。宽度只作为就绪判据。
             bool imageOpen = imageArea != null && imageArea.gameObject.activeInHierarchy;
             bool infoOpen = infoArea != null && infoArea.gameObject.activeInHierarchy;
-            bool noWeaponNow = !imageOpen || !infoOpen;
+            // 只有图像区隐藏才是「无武器」，不能用 !infoOpen 一并判定：
+            // 部分模块卡（例如 J-20S 的 WSO 模块）只有图标与描述、没有六格参数表。
+            // 旧逻辑把这类卡当无武器，将描述拉成全宽并装入滚动视口，结果模块图标
+            // 被挤到描述下方。图标型模块卡必须保留原生布局，不参与稳定/钉死。
+            bool iconOnlyModule = imageOpen && !infoOpen;
+            bool noWeaponNow = !imageOpen;
+            if (iconOnlyModule)
+            {
+                if (_pinnedInstances.Contains(id) || _instStates.ContainsKey(id))
+                    ResetAll(instance);
+                return;
+            }
 
             if (!_pinnedInstances.Contains(id))
             {
@@ -221,7 +232,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             }
 
             // —— 已钉实例：模式切换检测 + 每帧回放 ——
-            bool nowNoWeapon = !imageOpen || !infoOpen;
+            bool nowNoWeapon = !imageOpen;
             _instStates.TryGetValue(id, out InstState cur);
             if (cur != null && cur.NoWeapon != nowNoWeapon)
             {
@@ -328,7 +339,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 // 宽度漂移巡检：钉值与实际矩形不一致 = 渲染期有其它机制在改宽度（留证）
                 if (pinRt != null && st.Pins.TryGetValue("description", out RectPin dpw)
                     && Mathf.Abs(pinRt.rect.width - dpw.W) > 2f && _widthDrift.Add(id))
-                    Diagnostics.Log.Info(string.Format(
+                    Diagnostics.Log.InfoCard(string.Format(
                         "[信息卡·表格] 描述宽度漂移：实际 {0:F0} ≠ 钉值 {1:F0}（渲染期被改写）",
                         pinRt.rect.width, dpw.W));
             }
@@ -394,7 +405,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             string geom = WeaponInfoCardTable.Geom.TryGetValue(id, out TableGeom tg)
                 ? string.Format("posL={0:F0} posR={1:F0} colC={2:F0}", tg.PosLeft, tg.PosRight, tg.ColC)
                 : "无表格几何（回落）";
-            Diagnostics.Log.Info("[信息卡·表格] 值单元格 " + state.Cells.Count + " 个，" + geom);
+            Diagnostics.Log.InfoCard("[信息卡·表格] 值单元格 " + state.Cells.Count + " 个，" + geom);
         }
 
         /// <summary>按表格几何回放单元格位置：右格左缘 = 行左缘 + colC，左格归原位。</summary>
@@ -447,7 +458,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
 
             st.ParamShift = deltaWorld; // 记录平移量（诊断/追溯用；FitDescription 现场量取格位，不再引用）
             st.Pins["infoArea"] = pin.WithX(pin.X + deltaWorld / infoArea.lossyScale.x);
-            Diagnostics.Log.Info(string.Format("[信息卡·表格] 参数块平移 {0:F0}px 贴近图片（目标间距 {1:F0}px）",
+            Diagnostics.Log.InfoCard(string.Format("[信息卡·表格] 参数块平移 {0:F0}px 贴近图片（目标间距 {1:F0}px）",
                 deltaWorld / infoArea.lossyScale.x, ParamGap));
         }
 
@@ -520,7 +531,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             if (desc != null && desc.GetComponent<TMP_Text>() is TMP_Text t && !t.enableWordWrapping)
             {
                 t.enableWordWrapping = true;
-                Diagnostics.Log.Info("[信息卡·表格] 描述换行被运行时关闭，已恢复（每帧巡检）");
+                Diagnostics.Log.InfoCard("[信息卡·表格] 描述换行被运行时关闭，已恢复（每帧巡检）");
             }
         }
 
@@ -602,7 +613,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             st.Scrollbar = bar;
             st.Handle = handle;
             st.ScrollOffset = 0f;
-            Diagnostics.Log.Info("[信息卡·表格] 描述滚动视图已安装（滚轮 + 滚动条）");
+            Diagnostics.Log.InfoCard("[信息卡·表格] 描述滚动视图已安装（滚轮 + 滚动条）");
         }
 
         /// <summary>每帧滚动更新：内容高度 = max(视口高, 渲染文本高)，滚轮驱动偏移，滑块随动。</summary>
@@ -712,7 +723,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             {
                 fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
                 fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
-                Diagnostics.Log.Info("[信息卡·表格] 描述自身 ContentSizeFitter 已禁用（矩形曾被文本反向撑大，钉宽失效）");
+                Diagnostics.Log.InfoCard("[信息卡·表格] 描述自身 ContentSizeFitter 已禁用（矩形曾被文本反向撑大，钉宽失效）");
             }
 
             TMP_Text dtmp = desc.GetComponent<TMP_Text>();
@@ -720,7 +731,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             {
                 dtmp.enableWordWrapping = true;
                 dtmp.overflowMode = TextOverflowModes.Overflow;
-                Diagnostics.Log.Info("[信息卡·表格] 描述强制自动换行（修右缘溢出/裁字）");
+                Diagnostics.Log.InfoCard("[信息卡·表格] 描述强制自动换行（修右缘溢出/裁字）");
             }
 
             // 参数内容右缘（世界）＝ 最右右格左缘 + 右格内容宽 × <b>格子自身缩放</b>。
@@ -785,7 +796,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 st.FittedRightContent = tg.RightContent;
             st.LastFitTime = Time.unscaledTime;
 
-            Diagnostics.Log.Info(string.Format(
+            Diagnostics.Log.InfoCard(string.Format(
                 "[信息卡·表格] 描述适配：{0}；内容右缘 {1:F0}（tg3 {2:F0}×cellScale {3:F2}），左缘 {4:F0}→{5:F0}（间距 {6:F0}，右移 {7:F0}），宽 {8:F0}→{9:F0}",
                 boundaryLog ?? "无右侧面板", contentRight,
                 hasGeom ? tg.RightContent : -1f,
@@ -832,7 +843,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             if (fitter0 != null && fitter0.horizontalFit != ContentSizeFitter.FitMode.Unconstrained)
             {
                 fitter0.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-                Diagnostics.Log.Info("[信息卡·表格] 无武器：描述 ContentSizeFitter 已禁用");
+                Diagnostics.Log.InfoCard("[信息卡·表格] 无武器：描述 ContentSizeFitter 已禁用");
             }
             float nativeLeftWorld = RectGeom.LeftWorldX(desc);
             float leftWorld = desc.parent is RectTransform pr
@@ -843,7 +854,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             float deltaLocal = (leftWorld - nativeLeftWorld) / scale;
             st.Pins["description"] = new RectPin(dpin.X + deltaLocal, dpin.Y, newWidth, dpin.H);
 
-            Diagnostics.Log.Info(string.Format(
+            Diagnostics.Log.InfoCard(string.Format(
                 "[信息卡·表格] 无武器：描述居中全宽，左缘 {0:F0}→{1:F0}，宽 {2:F0}→{3:F0} {4}",
                 nativeLeftWorld, leftWorld, dpin.W, newWidth, boundaryLog ?? ""));
         }
