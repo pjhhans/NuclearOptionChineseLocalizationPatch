@@ -107,11 +107,16 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 DropdownGeom.FixScrollbarDirection(dd.template);
 
                 _tracked.Add(dd);
-                Diagnostics.Log.Debug(string.Format(
-                    "[挂架下拉·量测] 模板 {0:F0}px，标签 {1:F0}px，最长译文 {2:F0}px（按自适应上限字号），层级 {3}",
-                    dd.template.rect.width, dd.itemText.rectTransform.rect.width,
-                    DropdownGeom.MeasureMaxOptionWidth(dd),
-                    DropdownGeom.PathOf(dd.itemText.transform, dd.template)));
+                // Log.Debug 会先求值实参：量测与路径拼接是 O(选项数) 的 TMP 首选值计算，
+                // 默认 Verbose=false 时绝不能为了写一条不会输出的日志而做。
+                if (Diagnostics.Log.Verbose)
+                {
+                    Diagnostics.Log.Debug(string.Format(
+                        "[挂架下拉·量测] 模板 {0:F0}px，标签 {1:F0}px，最长译文 {2:F0}px（按自适应上限字号），层级 {3}",
+                        dd.template.rect.width, dd.itemText.rectTransform.rect.width,
+                        DropdownGeom.MeasureMaxOptionWidth(dd),
+                        DropdownGeom.PathOf(dd.itemText.transform, dd.template)));
+                }
             }
             catch (System.Exception ex)
             {

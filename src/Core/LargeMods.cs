@@ -18,11 +18,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
     /// 判定与翻译仍由 <c>PatchHelpers</c> / <c>LocalizationTable</c> 负责，
     /// 但它们不再认识任何具体 mod 的名字 —— 只查这张表。</para>
     ///
-    /// <para><b>开关语义（两级）。</b>
-    /// <see cref="Installed"/> = 运行期是否检测到该 mod 的插件（不由用户改）；
-    /// <see cref="Enabled"/> = 用户在配置 / F11 窗口里的开关；
-    /// <see cref="Active"/> = 两者皆真才生效。未安装时即使开关是开也不生效 ——
-    /// 这样「没装 mod 却开了开关」不会把 mod 的词条塞进界面。</para>
+    /// <para><b>启用语义（自动）。</b>
+    /// <see cref="Installed"/> = 运行期是否检测到该 mod 已加载；
+    /// <see cref="Active"/> = 是否启用。两者现在等价：检测到已加载就自动启用，
+    /// 未加载就整目录不读。不再提供 F11 / 配置里的手动开关。</para>
     /// </summary>
     internal sealed class LargeMod
     {
@@ -49,6 +48,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <para>而《联队配置》《航路》《机库》《飞行员》《战区》那几屏全在第二套下。
         /// 只认 <c>Boscali</c> 的判据对它们完全失效，于是这些文本落进本体作用域
         /// （实测：同一批 929 条漏译里，715 条拿到 <c>BS:</c>、214 条没拿到）。</para>
+        /// <para><b>0.3.0.1 新增：</b>重写的出击选择页把根节点命名为 <c>BS_Hangar</c>，
+        /// 并直接挂到原版 <c>AircraftSelectionMenu</c> 下；该页的 HUD/机库扩展、战斗覆盖层
+        /// 也大量使用 <c>BS_*</c> 节点（<c>BS_CH56_*</c>、<c>BS_CB43_*</c> 等）。
+        /// 前缀 <c>BS_</c> 同时覆盖这些新根，避免它们落回 <c>[Label]</c>/<c>[Title]</c> 本体作用域。</para>
         /// </summary>
         internal readonly string[] RootNamePrefixes;
 
@@ -80,6 +83,19 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>数据链记录的细分作用域，如 <c>"BS:EvtLog"</c>；无则 null。</summary>
         internal readonly string EventLogScope;
 
+        /// <summary>
+        /// 「固定前缀 + 递增数字」文本池的共享作用域，如环形菜单的
+        /// <c>BS:RadialLabel</c>。槽位编号会随对象池复用漂移，逐槽登记必然漏译；
+        /// 查询 <c>BS:Label39</c> 未命中时回落到这里。无则 null。
+        /// </summary>
+        internal readonly string SharedLabelScope;
+
+        /// <summary>
+        /// 是否有「旧版未识别模组作用域，按通用作用域兜底」的历史词条。
+        /// 只有 Boscali Summer 存在这批迁移前数据；NOInfantry 从未登记过无前缀等价域。
+        /// </summary>
+        internal readonly bool LegacyScopeFallback;
+
         /// <summary>BepInEx 插件 GUID，用于「装没装」的权威检测。</summary>
         internal readonly string PluginGuid;
 
@@ -90,29 +106,17 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         internal bool Installed;
 
         /// <summary>
-        /// 用户开关（配置项）。<b>默认关闭</b> —— 大修 mod 的汉化完成度还低
-        /// （字体错位 / 语义误译），由用户在 F11 里按需打开。
-        ///
-        /// <para>这里的初始值是「配置尚未绑定」时的兜底；配置绑定后由
-        /// <c>ModSettings.ApplyLargeMods</c> 覆盖。两处都必须默认 false，
-        /// 否则早期路径（例如配置读取前就有人查询）会短暂地按「开」处理。</para>
+        /// 真正生效：检测到该 mod 已加载即自动生效。数据/补丁层仍统一以本属性
+        /// 为唯一判据，避免各处散落「这个 mod 有没有装」的判断。
         /// </summary>
-        internal bool Enabled = false;
-
-        /// <summary>
-        /// 真正生效：装了 <b>且</b> 用户没关。
-        ///
-        /// <para><b>为什么把 <see cref="Enabled"/> 放前面短路。</b>用户关掉时无论装没装都不生效，
-        /// 语义最直接。未检测到安装则直接不生效 —— 否则「没装 mod 却开了开关」会把
-        /// mod 词条塞进原版界面。</para>
-        /// </summary>
-        internal bool Active { get { return Enabled && Installed; } }
+        internal bool Active { get { return Installed; } }
 
         internal LargeMod(
             string id, string displayName, string scopePrefix, string[] rootNamePrefixes,
             string dataFile, string modDirectory,
             string consoleNodePrefix, string hudWordNodeName, string hudScope,
             string eventLogRootName, string eventLogScope,
+            string sharedLabelScope, bool legacyScopeFallback,
             string pluginGuid, string assemblyHint)
         {
             Id = id;
@@ -126,6 +130,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             HudScope = hudScope;
             EventLogRootName = eventLogRootName;
             EventLogScope = eventLogScope;
+            SharedLabelScope = sharedLabelScope;
+            LegacyScopeFallback = legacyScopeFallback;
             PluginGuid = pluginGuid;
             AssemblyHint = assemblyHint;
         }
@@ -162,7 +168,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             id: "boscali",
             displayName: "Boscali Summer（波斯卡利之夏）",
             scopePrefix: "BS:",
-            rootNamePrefixes: new[] { "Boscali", "NOAvionics" },
+            rootNamePrefixes: new[] { "Boscali", "NOAvionics", "BS_" },
             dataFile: "bs.json",
             modDirectory: "boscali",
             consoleNodePrefix: "AvConsole ",
@@ -170,11 +176,36 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             hudScope: "BS:HUD",
             eventLogRootName: "BoscaliEventLog",
             eventLogScope: "BS:EvtLog",
+            sharedLabelScope: "BS:RadialLabel",
+            legacyScopeFallback: true,
             pluginGuid: "com.marci.boscalisummer",
             assemblyHint: "BoscaliSummer");
 
+        /// <summary>
+        /// NOInfantry（含随包的可选扩展 BattleSpace）。词条全部放在独立目录
+        /// <c>data/mods/noinfantry/</c>；检测到 NOInfantry 插件已加载时自动启用，
+        /// 未加载则整个目录不读。仅自绘 BattleSpace HUD 使用 <c>NOI:</c> 作用域前缀，
+        /// 其余词条沿用游戏本体作用域，因此不需要祖先节点前缀隔离。
+        /// </summary>
+        internal static readonly LargeMod NoInfantry = new LargeMod(
+            id: "noinfantry",
+            displayName: "NOInfantry（含 BattleSpace）",
+            scopePrefix: "NOI:",
+            rootNamePrefixes: new string[0],
+            dataFile: "noinfantry.json",
+            modDirectory: "noinfantry",
+            consoleNodePrefix: "",
+            hudWordNodeName: "",
+            hudScope: "",
+            eventLogRootName: "",
+            eventLogScope: "",
+            sharedLabelScope: "",
+            legacyScopeFallback: false,
+            pluginGuid: "leo.no.infantry",
+            assemblyHint: "NOInfantry");
+
         /// <summary>全部已登记的大修 mod。新增条目加在这里即可。</summary>
-        internal static readonly LargeMod[] All = { BoscaliSummer };
+        internal static readonly LargeMod[] All = { BoscaliSummer, NoInfantry };
 
         internal static LargeMod ById(string id)
         {
@@ -190,6 +221,84 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             get
             {
                 for (int i = 0; i < All.Length; i++) if (All[i].Active) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 是否有生效中的 mod 需要做「祖先节点名 → mod」归属判定。
+        /// NOInfantry 只有作用域前缀、没有任何祖先根，装上它不应让本体每个文本
+        /// 每帧都去扫祖先父链。
+        /// </summary>
+        internal static bool AnyActiveRootNode
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && All[i].RootNamePrefixes != null
+                        && All[i].RootNamePrefixes.Length > 0) return true;
+                return false;
+            }
+        }
+
+        internal static bool AnyActiveConsoleNode
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && !string.IsNullOrEmpty(All[i].ConsoleNodePrefix)) return true;
+                return false;
+            }
+        }
+
+        internal static bool AnyActiveHudWordNode
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && !string.IsNullOrEmpty(All[i].HudWordNodeName)
+                        && !string.IsNullOrEmpty(All[i].HudScope)) return true;
+                return false;
+            }
+        }
+
+        internal static bool AnyActiveLegacyScopeFallback
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && All[i].LegacyScopeFallback) return true;
+                return false;
+            }
+        }
+
+        internal static bool AnyActiveEventLogScope
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && !string.IsNullOrEmpty(All[i].EventLogScope)
+                        && !string.IsNullOrEmpty(All[i].HudScope)) return true;
+                return false;
+            }
+        }
+
+        internal static bool AnyActiveSharedLabelScope
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++)
+                    if (All[i].Active && !string.IsNullOrEmpty(All[i].SharedLabelScope)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>是否有任何已安装的大修 mod（即使汉化开关是关的）。仅用于日志呈现。</summary>
+        internal static bool AnyInstalled
+        {
+            get
+            {
+                for (int i = 0; i < All.Length; i++) if (All[i].Installed) return true;
                 return false;
             }
         }
@@ -423,28 +532,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 LargeMod m = All[i];
                 if (sb.Length > 0) sb.Append("；");
                 sb.Append(m.DisplayName).Append('：');
-                if (!m.Installed) sb.Append("未检测到");
-                else sb.Append(m.Enabled ? "已开启" : "已关闭（默认，不翻译）");
-            }
-            return sb.ToString();
-        }
-
-        /// <summary>
-        /// 已安装但被关掉的大修 mod 名字（逗号分隔）；全都没关时返回空串。
-        /// 用于在启动日志里明确告诉用户「你装了它，但它的汉化默认是关的」——
-        /// 否则用户会以为「装了汉化却还是英文」是插件没生效。
-        /// </summary>
-        internal static string DisabledButInstalled()
-        {
-            var sb = new System.Text.StringBuilder();
-            for (int i = 0; i < All.Length; i++)
-            {
-                LargeMod m = All[i];
-                if (m.Installed && !m.Enabled)
-                {
-                    if (sb.Length > 0) sb.Append('、');
-                    sb.Append(m.DisplayName);
-                }
+                sb.Append(m.Installed ? "已检测到（自动启用）" : "未检测到（不载入）");
             }
             return sb.ToString();
         }

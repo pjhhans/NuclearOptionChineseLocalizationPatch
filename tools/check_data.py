@@ -18,8 +18,9 @@ scopes/*.json）都会被读进来，先查每个文件自身的格式，再把�
   9. 英文舰名残留（提示级）               —— 舰名统一中文后，值里不该再有「英文词 + 级」
  10. 布局漂移（硬失败）                   —— 词条是否待在它该待的分类文件里
  11. 作用域分类覆盖（提示级）             —— 新出现的作用域会落到 misc.json，提醒补分类
- 12. 模板门禁（提示级）                   —— 最短模板钉死全体文本付不付一次归一化
- 13. 模板归一化重复（硬失败）             —— `~Foo  Bar` 与 `~Foo Bar` 运行时会静默覆盖
+  12. 模板门禁（提示级）                   —— 最短模板钉死全体文本付不付一次归一化
+  13. 模板归一化重复（硬失败）             —— `~Foo  Bar` 与 `~Foo Bar` 运行时会静默覆盖
+  14. 纯读数字符快路径（硬失败）           —— 不能被无字母模板/片段/词条抢先改写
 
 用法:
     python tools/check_data.py [数据目录]
@@ -520,10 +521,16 @@ def check_wild_templates(table):
     """
     headless = []
     bad = []
+    mixed = []
     for key, value in table.items():
         if kind_of(key) != KIND_TEMPLATE or WILD_MARKER not in key:
             continue
         raw = key[1:]
+        # 运行时按通配模板处理（见 AddWildTemplate），{#} 不会展开成数字，
+        # 含 {#} 的键永远不会命中真实文本；必须全用 {*} 或全用 {#}。
+        if PARAM_MARKER in raw:
+            mixed.append(key)
+            continue
         n = raw.count(WILD_MARKER)
         used = set(int(x) for x in re.findall(r'\{(\d+)\}', value or ''))
         if used != set(range(n)):
@@ -537,8 +544,17 @@ def check_wild_templates(table):
 
     for key, used, n in bad:
         fail('%s：{*} 有 %d 个，译文引用 %s（必须是 0..%d）' % (key, n, used, n - 1))
-    if len(headless) > 60:
-        fail('首段为空的 {*} 模板 %d 条（上限 60）：%s' % (len(headless), headless[:5]))
+    if mixed:
+        fail('{*} 模板混用了 {#}（运行时 {#} 会被当字面量，永远不命中）%d 条：%s'
+             % (len(mixed), mixed[:8]))
+    # 2026-12-31：BS 的 CAP 起飞/就位播报以呼号开头（"KORSAR 1, 1X CAP ..."），
+    # 只能用无前缀通配覆盖；新增 4 条（大小写 × 起飞/就位），上限相应调到 64。
+    # 2027-01-01：NOInfantry/BattleSpace 的键位提示、仪表读数与载具状态大量以
+    # 动态值开头（呼号/键名/数量），新增约 40 条无头模板。LocalizationTable 已把
+    # 无头模板按固定尾段末字符分桶，并按注册顺序归并，不再逐条全表扫描；因此把
+    # 上限放宽到 160，仍保留「数量异常增长」的告警线。
+    if len(headless) > 160:
+        fail('首段为空的 {*} 模板 %d 条（上限 160）：%s' % (len(headless), headless[:5]))
     elif headless:
         note('{*} 模板共 %d 条，其中首段为空（无索引、逐条试）%d 条'
              % (sum(1 for k in table if kind_of(k) == KIND_TEMPLATE and WILD_MARKER in k), len(headless)))
@@ -569,6 +585,49 @@ def check_template_gate(table):
     gate, pin = min(rows)
     note("模板门禁 %d，由最短模板 %r 钉死 —— 长度 < %d 的文本可跳过 ④ 段"
          % (gate, pin, gate))
+
+
+# TextLocalizer.LocalizeInner 对「无 ASCII 字母、无汉字、且只含这些字符」的读数
+# 直接返回原文（在名单/模板/片段之前）。字符集必须与
+# src/Core/TextLocalizer.cs 的 IsFastPassCharsOnly 保持一致。
+FAST_LETTERLESS_CHARS = frozenset("0123456789 .,+-%°×:")
+
+
+def check_fast_letterless(table):
+    """校验「纯读数字符快路径」不会被模板/片段/词条抢先改变。
+
+    若某个模板的固定段、片段的字面串、或词条的文本段完全由
+    FAST_LETTERLESS_CHARS 组成，那么纯读数字符输入可能命中它；此时早退会让
+    该规则失效。因此这类规则必须不存在（模板/片段）或只是恒等映射（词条）。
+    """
+    bad_templates = []
+    bad_fragments = []
+    bad_entries = []
+    for key, value in table.items():
+        kind = kind_of(key)
+        if kind == KIND_TEMPLATE:
+            fixed = key[1:].replace(WILD_MARKER, "").replace(PARAM_MARKER, "")
+            if all(c in FAST_LETTERLESS_CHARS for c in fixed):
+                bad_templates.append(key)
+        elif kind == KIND_FRAGMENT:
+            literal = key[2:]
+            if literal and all(c in FAST_LETTERLESS_CHARS for c in literal) and value != literal:
+                bad_fragments.append(key)
+        else:
+            scope = scope_of(key)
+            text = key[2 + len(scope):] if scope else key
+            if text and all(c in FAST_LETTERLESS_CHARS for c in text) and value != text:
+                bad_entries.append(key)
+
+    if bad_templates:
+        fail("下列模板的固定段只含纯读数字符，会被无字母快路径跳过；请调整模板或 "
+             "IsFastPassCharsOnly：%s" % bad_templates[:8])
+    if bad_fragments:
+        fail("下列片段的字面串只含纯读数字符，会被无字母快路径跳过；请调整片段或 "
+             "IsFastPassCharsOnly：%s" % bad_fragments[:8])
+    if bad_entries:
+        fail("下列普通/作用域词条的文本只含纯读数字符，会被无字母快路径跳过；"
+             "请调整词条或 IsFastPassCharsOnly：%s" % bad_entries[:8])
 
 
 def check_layout(data_dir, table):
@@ -626,6 +685,7 @@ def main():
     check_mod_registry()
     check_template_gate(table)
     check_wild_templates(table)
+    check_fast_letterless(table)
     check_hud_width(table)
     check_evtlog_width(table)
     check_template_canonical_duplicates(table)

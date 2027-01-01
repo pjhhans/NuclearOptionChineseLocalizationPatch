@@ -42,6 +42,14 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         private readonly Dictionary<string, string> _global =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// 事件日志逐字动画的全局候选索引：首两个字符（大写）→ 短标签。
+        /// 数据链记录里的名称/动词一部分只登记在通用表（例如 <c>VT-7 Vagrant</c>），
+        /// 但按前缀回查时不能每次遍历整张全局表；索引在第一次需要时构建，
+        /// 重载时随其它索引一起丢弃。
+        /// </summary>
+        private Dictionary<string, List<KeyValuePair<string, string>>> _globalEventPrefix;
+
         private readonly Dictionary<string, string> _templates =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -77,6 +85,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// </summary>
         private readonly List<ParamTemplate> _paramTemplates = new List<ParamTemplate>();
 
+        /// <summary>
+        /// 参数化模板按「首段固定文本的首字符」分桶；首段为空（以 {#} 开头）的单独一桶。
+        /// 匹配要求整串开头与首段一致，所以首字符不同必然不可能命中。桶内与合并均按
+        /// 注册序号保持「首个命中」语义，结果与逐条扫描 <see cref="_paramTemplates"/> 完全相同。
+        /// </summary>
+        private readonly Dictionary<char, List<ParamTemplate>> _paramByFirstChar =
+            new Dictionary<char, List<ParamTemplate>>();
+        private readonly List<ParamTemplate> _paramHeadless = new List<ParamTemplate>();
+
         /// <summary>参数化模板实际命中次数（诊断用；仅在命中时累加）。</summary>
         internal int ParamTemplateHits;
 
@@ -95,9 +112,26 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// </summary>
         private readonly Dictionary<string, List<WildTemplate>> _wildByHead =
             new Dictionary<string, List<WildTemplate>>(StringComparer.Ordinal);
+        /// <summary>
+        /// 每个首字符下可能命中的 head 键，按长度降序。原实现每次对
+        /// canonical 切出 4/3/2/1 字符的 Substring 再查字典；这里改为直接按
+        /// 首字符取键表、用 StartsWith 验证，顺序与「先长键后短键」完全一致，
+        /// 且每次查询不再分配最多 4 个临时字符串。
+        /// </summary>
+        private readonly Dictionary<char, List<string>> _wildHeadKeysByFirstChar =
+            new Dictionary<char, List<string>>();
 
-        /// <summary>首段为空（键以 <c>{*}</c> 开头）的模板，数量极少，单独放。</summary>
+        /// <summary>
+        /// 首段为空（键以 <c>{*}</c> 开头）的模板。数量会随 mod 动态文案增加：
+        /// 不能只靠限制数量，还要避免逐条全表试。非空尾段的模板按尾段最后一个字符分桶；
+        /// 尾段为空（键以 <c>{*}</c> 结尾）的模板另放一表。查询时把命中的桶与无尾表
+        /// 按原始注册顺序归并 —— 与旧实现的顺序完全一致，只是跳过绝不可能匹配的项。
+        /// </summary>
         private readonly List<WildTemplate> _wildHeadless = new List<WildTemplate>();
+        private readonly Dictionary<char, List<WildTemplate>> _wildHeadlessByLastChar =
+            new Dictionary<char, List<WildTemplate>>();
+        private readonly List<WildTemplate> _wildHeadlessNoTail = new List<WildTemplate>();
+        private int _wildHeadlessSerial;
 
         /// <summary>
         /// 通配段（<c>{*}</c> 捕获到的那段文本）的译文钩子。
@@ -243,14 +277,17 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
             _global.Clear(); _templates.Clear(); _reverse.Clear();
             _templateFingerprints.Clear(); _fingerprintCollisions = 0;
-            _paramTemplates.Clear(); ParamTemplateHits = 0;
-            _wildByHead.Clear(); _wildHeadless.Clear();
+            _paramTemplates.Clear(); _paramByFirstChar.Clear(); _paramHeadless.Clear();
+            ParamTemplateHits = 0;
+            _wildByHead.Clear(); _wildHeadKeysByFirstChar.Clear(); _wildHeadless.Clear();
+            _wildHeadlessByLastChar.Clear(); _wildHeadlessNoTail.Clear(); _wildHeadlessSerial = 0;
             _wildTemplateCount = 0; WildTemplateHits = 0;
             _prefixFragments.Clear(); _suffixFragments.Clear(); _infixFragments.Clear();
             _shortSuffixes.Clear();
             _scoped.Clear(); _scopedEntries = 0; _forceScoped.Clear();
             _globalHasBracketKeys = false;
             _minTemplateKeyLength = int.MaxValue;
+            _globalEventPrefix = null;
 
             Ingest(main);
             Ingest(templates);
@@ -265,6 +302,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             _prefixFragments.Sort((a, b) => b.Key.Length.CompareTo(a.Key.Length));
             _suffixFragments.Sort((a, b) => b.Key.Length.CompareTo(a.Key.Length));
             _infixFragments.Sort((a, b) => b.Key.Length - a.Key.Length);
+            foreach (KeyValuePair<char, List<string>> kv in _wildHeadKeysByFirstChar)
+                kv.Value.Sort((a, b) => b.Length.CompareTo(a.Length));
 
             foreach (Dictionary<string, string> dict in _scoped.Values) _scopedEntries += dict.Count;
             return true;
@@ -529,10 +568,11 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// </summary>
         private static string ParentScopeOf(string scope)
         {
-            if (string.IsNullOrEmpty(scope)) return null;
+            if (string.IsNullOrEmpty(scope) || !LargeMods.AnyActiveEventLogScope) return null;
             for (int i = 0; i < LargeMods.All.Length; i++)
             {
                 LargeMod mod = LargeMods.All[i];
+                if (!mod.Active) continue;
                 if (mod.EventLogScope != null && mod.HudScope != null
                     && string.Equals(scope, mod.EventLogScope, StringComparison.OrdinalIgnoreCase))
                 {
@@ -543,15 +583,83 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         }
 
         /// <summary>
+        /// 大修 mod 作用域（如 <c>BS:Label</c>）对应的旧版通用作用域（<c>Label</c>）。
+        ///
+        /// <para><b>为什么需要这层兼容回落。</b>0.3.0.1 之前，大修 mod 的一部分界面没有被
+        /// 「祖先节点前缀」识别出来，它们的译文以 <c>[Label]</c> / <c>[Text]</c> 等
+        /// <b>通用作用域</b>登记在 BS 词表里。0.3.0.1 新增 <c>BS_Hangar</c> 等根并补齐
+        /// <c>BS_</c> 前缀后，同一批节点会改拿 <c>BS:Label</c> / <c>BS:Text</c>；
+        /// 若只查新作用域，这些已有译文会整批失效。按「新作用域优先、旧作用域兜底」
+        /// 查一次，既能让 <c>[BS:…]</c> 的专用译文覆盖旧值，也不会在升级当天丢翻译。</para>
+        /// </summary>
+        private static string LegacyScopeOf(string scope)
+        {
+            if (string.IsNullOrEmpty(scope) || !LargeMods.AnyActiveLegacyScopeFallback) return null;
+            for (int i = 0; i < LargeMods.All.Length; i++)
+            {
+                LargeMod mod = LargeMods.All[i];
+                if (!mod.Active || !mod.LegacyScopeFallback) continue;
+                string prefix = mod.ScopePrefix;
+                if (!string.IsNullOrEmpty(prefix) && scope.Length > prefix.Length
+                    && scope.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    // HUD / 数据链记录是刻意隔离的专用域，不能因为缺项就回落到
+                    // 同名通用作用域（例如 BS:HUD 的 CLEAR 与本体 [HUD] 的 CLEAR 语义不同）。
+                    if ((mod.HudScope != null && string.Equals(scope, mod.HudScope, StringComparison.OrdinalIgnoreCase))
+                        || (mod.EventLogScope != null && string.Equals(scope, mod.EventLogScope, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return null;
+                    }
+                    return scope.Substring(prefix.Length);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 大修 mod 的「前缀 + 递增数字」文本池槽位（如环形菜单的
+        /// <c>BS:Label39</c>）对应的共享作用域（<c>BS:RadialLabel</c>）。
+        ///
+        /// <para><b>为什么槽位不能单独登记。</b>BS 的 <c>MenuTextPool</c> 按需创建
+        /// <c>Label1…LabelN</c> 并循环复用：同一菜单文案这次落在 Label39，下次可能落在
+        /// Label12。按槽位登记会随池的复用顺序不断漏译，且历史槽位里还留着旧译文，
+        /// 改一处要同步十几份。这里在编号槽位精确查询未命中时回落到专用共享域；
+        /// 精确槽位仍优先，便于过渡期保留临时覆盖。</para>
+        ///
+        /// <para>只认 <c>ScopePrefix + "Label" + 纯数字</c>，不碰带空格的
+        /// <c>BS:Label 1</c> 等其它界面节点。</para>
+        /// </summary>
+        private static string SharedLabelScopeOf(string scope)
+        {
+            if (string.IsNullOrEmpty(scope) || !LargeMods.AnyActiveSharedLabelScope) return null;
+            for (int i = 0; i < LargeMods.All.Length; i++)
+            {
+                LargeMod mod = LargeMods.All[i];
+                if (!mod.Active) continue;
+                if (string.IsNullOrEmpty(mod.SharedLabelScope) || string.IsNullOrEmpty(mod.ScopePrefix)) continue;
+                string prefix = mod.ScopePrefix + "Label";
+                if (scope.Length <= prefix.Length || !scope.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                bool digits = true;
+                for (int j = prefix.Length; j < scope.Length; j++)
+                {
+                    if (scope[j] < '0' || scope[j] > '9') { digits = false; break; }
+                }
+                if (digits) return mod.SharedLabelScope;
+            }
+            return null;
+        }
+
+        /// <summary>
         /// 该作用域若是某个大修 mod 的「数据链记录」细分域，返回它的规范名；
         /// 否则返回 <c>null</c>。用于唯一前缀回落（只看这个细分域）。
         /// </summary>
         private static string EventLogScopeOf(string scope)
         {
-            if (string.IsNullOrEmpty(scope)) return null;
+            if (string.IsNullOrEmpty(scope) || !LargeMods.AnyActiveEventLogScope) return null;
             for (int i = 0; i < LargeMods.All.Length; i++)
             {
                 LargeMod mod = LargeMods.All[i];
+                if (!mod.Active) continue;
                 if (mod.EventLogScope != null
                     && string.Equals(scope, mod.EventLogScope, StringComparison.OrdinalIgnoreCase))
                 {
@@ -562,23 +670,161 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         }
 
         /// <summary>
-        /// 唯一前缀回落：<paramref name="text"/> 是某个键的字面前缀时返回它的译文。
-        /// 两个以上候选视为歧义、返回 <c>null</c>（数据链里 `AFV6 A` 同时是
-        /// `AFV6 AA`/`AFV6 APC`/`AFV6 AT` 的前缀，这种必须放过）。
+        /// 数据链记录逐字 wipe 的前缀回落。
+        ///
+        /// <para>BS 的 <c>EventParser</c> 把每个 span 按**字符前缀**逐帧交给 TMP
+        /// （<c>LINEBREAKER</c> 依次是 <c>L</c>、<c>LI</c>、<c>LIN</c>…）。
+        /// 完整键只在动画最后一帧才命中，所以直接拿前缀查表必然全 miss。
+        /// 这里在长键上做字面前缀匹配，并按已显示的字符比例截取一段译文；
+        /// 全部候选译文共有的前缀优先，以避免在歧义前缀上翻错。</para>
+        ///
+        /// <para>候选来源依次是 <c>BS:EvtLog</c> 自己的表、父域（HUD 词）、
+        /// 以及通用表中的短标签（单位名只在通用表里的情况，如 <c>VT-7 Vagrant</c>）。
+        /// 只调用在数据链域，且只处理 2 字符以上的前缀，避免把普通 UI 的短文本
+        /// 当作动画前缀。</para>
         /// </summary>
-        private static string PrefixFallback(Dictionary<string, string> dict, string text)
+        private bool TryEventLogPrefix(string evtLogScope, string text, out string result)
         {
-            string found = null;
+            result = null;
+            string probe = KeyScrubber.Scrub(text).Trim();
+            if (probe.Length < 2 || probe.Length > 80) return false;
+
+            // 当前串若已经是通用表的完整键，交给常规全局精确查询 —— 不能被「它同时
+            // 是某个更长键的前缀」抢走。例：事件类别词 KILL 是 HUD 里 KILLED 的前缀，
+            // 但完整 KILL 的正确译文是「击杀」，不是「已击」。
+            string globalExact;
+            if (_global.TryGetValue(probe, out globalExact)
+                && !string.Equals(globalExact, probe, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            List<KeyValuePair<string, string>> candidates = new List<KeyValuePair<string, string>>();
+            Dictionary<string, string> dict;
+            if (_scoped.TryGetValue(evtLogScope, out dict))
+                AddPrefixCandidates(dict, probe, candidates);
+
+            if (candidates.Count == 0)
+            {
+                string parent = ParentScopeOf(evtLogScope);
+                if (parent != null && _scoped.TryGetValue(parent, out dict))
+                    AddPrefixCandidates(dict, probe, candidates);
+            }
+
+            if (candidates.Count == 0)
+                AddGlobalPrefixCandidates(probe, candidates);
+
+            if (candidates.Count == 0) return false;
+
+            // 最短候选决定「预计完整键长」，也避免长句键（如 "LINEBREAKER..." 后面
+            // 很长的单位全名）把前缀的译文进度拉得过慢。
+            KeyValuePair<string, string> best = candidates[0];
+            for (int i = 1; i < candidates.Count; i++)
+                if (candidates[i].Key.Length < best.Key.Length) best = candidates[i];
+
+            string common = null;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string visible = candidates[i].Value.TrimEnd();
+                if (visible.Length == 0) return false;
+                if (common == null) { common = visible; continue; }
+                int n = 0, limit = Math.Min(common.Length, visible.Length);
+                while (n < limit && common[n] == visible[n]) n++;
+                if (n == 0) { common = string.Empty; break; }
+                if (n < common.Length) common = common.Substring(0, n);
+            }
+
+            // 多个候选若共享一段译文前缀，就先只显示共有的部分，等歧义消失再扩展；
+            // 若前缀毫无共识（如 DE 之于 destroyed/demolished），用最短候选作一次猜测，
+            // 只在最初 1–2 个字符的动画帧里出现，随后会被更长的前缀纠正。
+            string bestVisible = best.Value.TrimEnd();
+            string target = !string.IsNullOrEmpty(common) ? common : bestVisible;
+            int need = (int)Math.Ceiling(probe.Length * (double)target.Length / Math.Max(1, best.Key.Length));
+            if (need < 1) need = 1;
+
+            if (need >= target.Length)
+            {
+                // 完整译文优先（动词条目尾部的全角空格是排版垫片，不能丢）。
+                result = (!string.IsNullOrEmpty(common) && common.Length < bestVisible.Length)
+                    ? common
+                    : best.Value;
+                return true;
+            }
+            result = target.Substring(0, need);
+            return true;
+        }
+
+        private static bool EventPrefixValueAllowed(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c == '<' || c == '>' || c == '\u0001' || c == '{' || c == '}' || c == '\r' || c == '\n')
+                    return false;
+            }
+            return true;
+        }
+
+        private static void AddPrefixCandidates(
+            Dictionary<string, string> dict, string probe, List<KeyValuePair<string, string>> into)
+        {
             foreach (KeyValuePair<string, string> kv in dict)
             {
                 string key = kv.Key;
-                if (key.Length <= text.Length) continue;
-                if (string.Compare(key, 0, text, 0, text.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                if (key.Length <= probe.Length) continue;
+                if (key.Length > 80) continue;
+                if (string.Compare(key, 0, probe, 0, probe.Length, StringComparison.OrdinalIgnoreCase) != 0)
                     continue;
-                if (found != null) return null;
-                found = kv.Value;
+                if (!EventPrefixValueAllowed(kv.Value)) continue;
+                into.Add(kv);
             }
-            return found;
+        }
+
+        private void AddGlobalPrefixCandidates(string probe, List<KeyValuePair<string, string>> into)
+        {
+            if (_globalEventPrefix == null) BuildGlobalEventPrefixIndex();
+            List<KeyValuePair<string, string>> bucket;
+            string head = probe.Substring(0, 2).ToUpperInvariant();
+            if (!_globalEventPrefix.TryGetValue(head, out bucket)) return;
+            for (int i = 0; i < bucket.Count; i++)
+            {
+                KeyValuePair<string, string> kv = bucket[i];
+                if (kv.Key.Length <= probe.Length) continue;
+                if (string.Compare(kv.Key, 0, probe, 0, probe.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                    continue;
+                into.Add(kv);
+            }
+        }
+
+        /// <summary>
+        /// 给逐字动画的候选建立首两字符索引。只收「像标签/短句」的键
+        /// （≤60 字符、≤8 个词、无模板占位与换行）；单位名、动词完全够用，
+        /// 同时排除长描述，免得候选和误配爆炸。
+        /// </summary>
+        private void BuildGlobalEventPrefixIndex()
+        {
+            var index = new Dictionary<string, List<KeyValuePair<string, string>>>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> kv in _global)
+            {
+                string key = kv.Key;
+                if (key.Length < 3 || key.Length > 60) continue;
+                if (key[0] == '[' || key[0] == '~' || key[0] == '>' || key[0] == '<' || key[0] == '=') continue;
+                if (key.IndexOf('{') >= 0 || key.IndexOf('}') >= 0 || key.IndexOf('\n') >= 0 || key.IndexOf('\r') >= 0)
+                    continue;
+                int spaces = 0;
+                for (int i = 0; i < key.Length; i++) if (key[i] == ' ') spaces++;
+                if (spaces > 7) continue;
+                if (!EventPrefixValueAllowed(kv.Value)) continue;
+
+                string head = key.Substring(0, 2).ToUpperInvariant();
+                List<KeyValuePair<string, string>> bucket;
+                if (!index.TryGetValue(head, out bucket))
+                {
+                    bucket = new List<KeyValuePair<string, string>>(8);
+                    index[head] = bucket;
+                }
+                bucket.Add(kv);
+            }
+            _globalEventPrefix = index;
         }
 
         internal string LookupScoped(string scope, string text)
@@ -592,6 +838,18 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
                 Dictionary<string, string> dict;
                 if (_scoped.TryGetValue(scope, out dict))
+                {
+                    string hit;
+                    if (dict.TryGetValue(text, out hit)) return hit;
+
+                    string cleaned = KeyScrubber.Scrub(text).Trim();
+                    if (cleaned.Length > 0 && dict.TryGetValue(cleaned, out hit)) return hit;
+                }
+
+                // 环形菜单等 LabelN 槽位：精确槽位没登记时，回落到环形菜单专用共享域。
+                // 槽位编号随对象池复用漂移，共享域才能覆盖全部槽位与后续新增标签。
+                string sharedLabelScope = SharedLabelScopeOf(scope);
+                if (sharedLabelScope != null && _scoped.TryGetValue(sharedLabelScope, out dict))
                 {
                     string hit;
                     if (dict.TryGetValue(text, out hit)) return hit;
@@ -614,22 +872,26 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                     if (cleaned.Length > 0 && dict.TryGetValue(cleaned, out hit)) return hit;
                 }
 
-                // 大修 mod 细分域的「被截断名字」。
-                //   · mod 的 EventParser.Fit 会按**词**把过长的目标名砍短，并在行尾补一个 `+`：
-                //     `MEDIUM AIRCRAFT HANGAR` → `MEDIUM AIRCRAFT +`（2026-10-31 实机）；
-                //   · 逐字 wipe 动画把名字按字符前缀一帧一帧送进来：`AT-145 EMPL`。
-                // 这些形态永远不是词表里的键，但都是某个键的**字面前缀**。
-                // 只在唯一候选时采用；两个以上候选说明有歧义（AFV6 A 之于 AFV6 AA/APC/AT），
-                // 宁可保持英文也不猜。
+                // 大修 mod 细分域的「逐字 wipe 前缀」与 Fit 截断名。
+                // EventParser 把每个 span 按字符前缀逐帧送进 TMP；完整键只在最后一帧命中。
+                // 具体按比例截取与候选优先级见 TryEventLogPrefix。
                 string evtLogScope = EventLogScopeOf(scope);
-                if (evtLogScope != null && text.Length >= 4 && text.IndexOf(' ') >= 0)
+                if (evtLogScope != null)
                 {
-                    Dictionary<string, string> evtLog;
-                    if (_scoped.TryGetValue(evtLogScope, out evtLog))
-                    {
-                        string prefixHit = PrefixFallback(evtLog, text);
-                        if (prefixHit != null) return prefixHit;
-                    }
+                    string prefixHit;
+                    if (TryEventLogPrefix(evtLogScope, text, out prefixHit)) return prefixHit;
+                }
+
+                // 大修 mod 新作用域的旧通用作用域兜底：新 [BS:Label] 优先，缺项时再看
+                // 旧 [Label]（0.3.0.1 前未识别到 BS 根时登记的译文）。只认精确与去空白键。
+                string legacyScope = LegacyScopeOf(scope);
+                if (legacyScope != null && _scoped.TryGetValue(legacyScope, out dict))
+                {
+                    string hit;
+                    if (dict.TryGetValue(text, out hit)) return hit;
+
+                    string cleaned = KeyScrubber.Scrub(text).Trim();
+                    if (cleaned.Length > 0 && dict.TryGetValue(cleaned, out hit)) return hit;
                 }
 
                 // 主表里的 [Scope]原文 形态。载入期已证明通用表里不会有这类键
@@ -807,7 +1069,23 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 if (segments[i].Length > 0 && IsAsciiDigit(segments[i][0])) return;
             }
 
-            _paramTemplates.Add(new ParamTemplate(segments, value, ParamMinLength(canonical)));
+            var pt = new ParamTemplate(segments, value, ParamMinLength(canonical), _paramTemplates.Count);
+            _paramTemplates.Add(pt);
+            if (segments[0].Length == 0)
+            {
+                _paramHeadless.Add(pt);
+            }
+            else
+            {
+                char first = segments[0][0];
+                List<ParamTemplate> bucket;
+                if (!_paramByFirstChar.TryGetValue(first, out bucket))
+                {
+                    bucket = new List<ParamTemplate>();
+                    _paramByFirstChar[first] = bucket;
+                }
+                bucket.Add(pt);
+            }
         }
 
         /// <summary>
@@ -840,7 +1118,24 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             string head = segments[0];
             if (head.Length == 0)
             {
+                wt.HeadlessOrder = _wildHeadlessSerial++;
                 _wildHeadless.Add(wt);
+                string tail = segments[segments.Length - 1];
+                if (tail.Length > 0)
+                {
+                    char last = tail[tail.Length - 1];
+                    List<WildTemplate> bucket;
+                    if (!_wildHeadlessByLastChar.TryGetValue(last, out bucket))
+                    {
+                        bucket = new List<WildTemplate>();
+                        _wildHeadlessByLastChar[last] = bucket;
+                    }
+                    bucket.Add(wt);
+                }
+                else
+                {
+                    _wildHeadlessNoTail.Add(wt);
+                }
             }
             else
             {
@@ -850,6 +1145,13 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 {
                     list = new List<WildTemplate>(2);
                     _wildByHead[key] = list;
+                    List<string> keys;
+                    if (!_wildHeadKeysByFirstChar.TryGetValue(key[0], out keys))
+                    {
+                        keys = new List<string>();
+                        _wildHeadKeysByFirstChar[key[0]] = keys;
+                    }
+                    keys.Add(key);
                 }
                 list.Add(wt);
             }
@@ -883,22 +1185,39 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             //   反过来的话，`~{*}. Phase is now {*}.` 会把
             //   「Operation Maris Airport. Phase is now AWAITING FORCES.」
             //   整句吃成「Maris Airport。当前阶段：…」，丢掉「行动」两个字（实测踩过）。
-            int max = canonical.Length < WildHeadLength ? canonical.Length : WildHeadLength;
-            for (int len = max; len >= 1; len--)
+            List<string> headKeys;
+            if (canonical.Length > 0
+                && _wildHeadKeysByFirstChar.TryGetValue(canonical[0], out headKeys))
             {
-                List<WildTemplate> list;
-                if (!_wildByHead.TryGetValue(canonical.Substring(0, len), out list)) continue;
-                for (int i = 0; i < list.Count; i++)
+                for (int k = 0; k < headKeys.Count; k++)
                 {
-                    string r = list[i].Match(canonical);
-                    if (r != null) return r;
+                    string key = headKeys[k];
+                    if (canonical.Length < key.Length
+                        || !canonical.StartsWith(key, StringComparison.Ordinal)) continue;
+                    List<WildTemplate> list = _wildByHead[key];
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        string r = list[i].Match(canonical);
+                        if (r != null) return r;
+                    }
                 }
             }
 
-            // 首段为空的（键以 {*} 开头）无法分桶，只能逐条试 —— 数量靠 check_data 压到个位数。
-            for (int i = 0; i < _wildHeadless.Count; i++)
+            // 首段为空的（键以 {*} 开头）按尾段最后一个字符分桶；固定尾段为空的另放。
+            // 两路按原始注册顺序归并，保留旧实现的判定优先级，同时跳过不可能匹配的模板。
+            List<WildTemplate> byLast = null;
+            if (canonical.Length > 0) _wildHeadlessByLastChar.TryGetValue(canonical[canonical.Length - 1], out byLast);
+            int bi = 0, ni = 0;
+            int bn = byLast != null ? byLast.Count : 0;
+            int nn = _wildHeadlessNoTail.Count;
+            while (bi < bn || ni < nn)
             {
-                string r = _wildHeadless[i].Match(canonical);
+                WildTemplate wt;
+                if (ni >= nn || (bi < bn && byLast[bi].HeadlessOrder < _wildHeadlessNoTail[ni].HeadlessOrder))
+                    wt = byLast[bi++];
+                else
+                    wt = _wildHeadlessNoTail[ni++];
+                string r = wt.Match(canonical);
                 if (r != null) return r;
             }
             return null;
@@ -907,9 +1226,11 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>文本通配模板：固定段 + 每段之间一段任意文本。见 <see cref="AddWildTemplate"/>。</summary>
         private sealed class WildTemplate
         {
-            internal readonly string[] Segments;
-            internal readonly string Value;
-            internal readonly int MinLength;
+        internal readonly string[] Segments;
+        internal readonly string Value;
+        internal readonly int MinLength;
+        /// <summary>首段为空模板的注册序号；用于尾字符分桶后仍按旧顺序归并。</summary>
+        internal int HeadlessOrder = -1;
 
             /// <summary>
             /// 所属表。通配段译文钩子（<see cref="LocalizationTable.CaptureTranslator"/>）
@@ -1037,8 +1358,6 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             /// 前一个字符是主语的词尾字母，**不能**再要求空格。</summary>
             private static bool EndsWithBeVerb(string s)
             {
-                string[] beVerbs = { " is", " are", " was", " were", " be", " been", " am",
-                                     " isn't", " aren't", " wasn't", " weren't" };
                 for (int i = 0; i < beVerbs.Length; i++)
                 {
                     string v = beVerbs[i];
@@ -1048,6 +1367,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 }
                 return false;
             }
+
+            private static readonly string[] beVerbs = { " is", " are", " was", " were", " be", " been", " am",
+                                                          " isn't", " aren't", " wasn't", " weren't" };
 
             private static bool StartsWithBy(string s)
             {
@@ -1060,8 +1382,23 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
         private string MatchParamTemplates(string canonical)
         {
-            foreach (ParamTemplate pt in _paramTemplates)
+            if (canonical.Length == 0) return null;
+
+            List<ParamTemplate> direct;
+            _paramByFirstChar.TryGetValue(canonical[0], out direct);
+            List<ParamTemplate> headless = IsAsciiDigit(canonical[0]) ? _paramHeadless : null;
+            int nd = direct != null ? direct.Count : 0;
+            int nh = headless != null ? headless.Count : 0;
+            if (nd == 0 && nh == 0) return null;
+
+            int i = 0, j = 0;
+            while (i < nd || j < nh)
             {
+                ParamTemplate pt;
+                if (j >= nh || (i < nd && direct[i].Order < headless[j].Order))
+                    pt = direct[i++];
+                else
+                    pt = headless[j++];
                 if (canonical.Length < pt.MinLength) continue;
                 string expanded = pt.Match(canonical);
                 if (expanded != null) return expanded;
@@ -1092,12 +1429,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             internal readonly string[] Segments;
             internal readonly string Value;
             internal readonly int MinLength;
+            /// <summary>注册序号；分桶后按它与无首段桶归并，保持旧版「首个命中」顺序。</summary>
+            internal readonly int Order;
 
-            internal ParamTemplate(string[] segments, string value, int minLength)
+            internal ParamTemplate(string[] segments, string value, int minLength, int order)
             {
                 Segments = segments;
                 Value = value;
                 MinLength = minLength;
+                Order = order;
             }
 
             /// <summary>
@@ -1106,16 +1446,17 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             /// </summary>
             internal string Match(string canonical)
             {
+                // 第一遍只验证、不分配：绝大多数候选在首段/数字处就失败，
+                // 旧实现每次候选都 new 一个 List<string> 与一份数字数组。
                 int pos = 0;
-                List<string> numbers = new List<string>(Segments.Length);
-                for (int s = 0; s < Segments.Length; s++)
+                int n = Segments.Length;
+                for (int s = 0; s < n; s++)
                 {
                     if (s > 0)
                     {
                         int start = pos;
                         while (pos < canonical.Length && IsAsciiDigit(canonical[pos])) pos++;
                         if (pos == start) return null;       // {#} 至少一位数字
-                        numbers.Add(canonical.Substring(start, pos - start));
                     }
 
                     string seg = Segments[s];
@@ -1130,24 +1471,36 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
                 if (pos != canonical.Length) return null;    // 只匹配了前缀 ⇒ 不算
 
-                // 回填：译文里的 {#} 按顺序替换成捕获的数字。
                 string value = Value;
-                if (value.IndexOf(ParamMarker, StringComparison.Ordinal) >= 0)
+                if (value.IndexOf(ParamMarker, StringComparison.Ordinal) < 0) return value;
+
+                // 已确认整串命中：再走一遍取数字（仅命中时分配数字列表）。
+                var numbers = new List<string>(n - 1);
+                pos = 0;
+                for (int s = 0; s < n; s++)
                 {
-                    var sb = new System.Text.StringBuilder(value.Length + 8);
-                    int from = 0, idx = 0;
-                    int at;
-                    while ((at = value.IndexOf(ParamMarker, from, StringComparison.Ordinal)) >= 0)
+                    if (s > 0)
                     {
-                        sb.Append(value, from, at - from);
-                        sb.Append(idx < numbers.Count ? numbers[idx] : string.Empty);
-                        idx++;
-                        from = at + ParamMarker.Length;
+                        int start = pos;
+                        while (pos < canonical.Length && IsAsciiDigit(canonical[pos])) pos++;
+                        numbers.Add(canonical.Substring(start, pos - start));
                     }
-                    sb.Append(value, from, value.Length - from);
-                    value = sb.ToString();
+                    pos += Segments[s].Length;
                 }
-                return value;
+
+                // 回填：译文里的 {#} 按顺序替换成捕获的数字。
+                var sb = new System.Text.StringBuilder(value.Length + 8);
+                int from = 0, idx = 0;
+                int at;
+                while ((at = value.IndexOf(ParamMarker, from, StringComparison.Ordinal)) >= 0)
+                {
+                    sb.Append(value, from, at - from);
+                    sb.Append(idx < numbers.Count ? numbers[idx] : string.Empty);
+                    idx++;
+                    from = at + ParamMarker.Length;
+                }
+                sb.Append(value, from, value.Length - from);
+                return sb.ToString();
             }
         }
 

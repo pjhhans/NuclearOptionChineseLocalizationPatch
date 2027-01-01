@@ -37,9 +37,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         {
             if (string.IsNullOrEmpty(text)) return string.Empty;
 
-            string s = TokenPatterns.Tag.Replace(text, "\u0001");
-            s = s.Replace("\r\n", "\n").Replace('\r', '\n');
-            s = s.Replace('\u000B', '\n');
+            // 绝大多数模板候选不含富文本标签与 CR/垂直制表符：直接跳过三/四次
+            // 全串扫描与潜在分配。模板匹配处于每条冷文本的必经路径上。
+            string s = text.IndexOf('<') >= 0
+                ? TokenPatterns.Tag.Replace(text, "\u0001")
+                : text;
+            if (s.IndexOf('\r') >= 0)
+                s = s.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (s.IndexOf('\u000B') >= 0)
+                s = s.Replace('\u000B', '\n');
 
             // 无损快路径：无制表符、无连续空格 ⇒ 折叠步恒等，整段跳过。
             // （判据与上面的说明一一对应；折叠正则 [ \t]+ 在无 \t 且无 "  " 时

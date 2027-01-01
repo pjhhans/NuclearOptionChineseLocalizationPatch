@@ -228,6 +228,21 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         {
             if (string.IsNullOrEmpty(s)) return s;
 
+            // 先处理「BRA … + 尾随类型/单位名」：模板常把 <bra> 与 <type> 一起交给
+            // 一个 {*}，而 BRA 自己就含逗号。单独拆出 BRA 字段，尾部再走完整回译，
+            // 否则整个捕获段既查不到词、也无法用 BRA 规则解析。
+            string braPart, braTail;
+            if (CaptureRules.TrySplitBraTail(s, out braPart, out braTail))
+            {
+                string braCn = CaptureRules.Convert(braPart);
+                if (braCn != null)
+                {
+                    if (string.IsNullOrEmpty(braTail)) return braCn;
+                    string tailCn = TranslateCapture(braTail);
+                    return braCn + "，" + tailCn;
+                }
+            }
+
             string structured = CaptureRules.Convert(s);
             if (structured != null) return structured;
 
@@ -290,9 +305,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 //   ⑤ 段按幂等短路原样返回，于是 result == text —— 那是翻过的文本，
                 //   不是漏译（实测一次机库浏览就攒了 31 条中文「漏译」）。
                 // ★ 关掉「记录漏译」时 RecordLong 首行即返回，常驻零成本。
+                // ★ 被排除名单/保持英文名单刻意放过的长文本也不是漏译：
+                //   旧实现会把这些测试占位（lorem ipsum、长用户名、DEBUG 文本等）
+                //   写进 untranslated.json，涂满清单。仅在长原文仍未被翻译时多付
+                //   两次名单判定，热路径缓存命中不受影响。
                 else if (_depth == 1 && text.Length >= Diagnostics.MissLog.LongTextThreshold
                          && !HasChinese(text)
-                         && string.Equals(result, text, StringComparison.Ordinal))
+                         && string.Equals(result, text, StringComparison.Ordinal)
+                         && !_exclusions.IsExcluded(text, scope)
+                         && !_exclusions.IsKeptTerm(text))
                 {
                     _missLog.RecordLong(text, scope);
                 }
@@ -362,6 +383,15 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             if (string.IsNullOrEmpty(text)) return text;
             if (!Enabled) return LocalizeInnerCore(text, scope);
 
+            // 纯数字/符号读数（HUD 坐标、速度、距离等）没有 ASCII 字母也没有汉字，
+            // 绝大多数不可能翻译出中文。此前这条快路径在名单、术语与模板查询之后，
+            // 且这类文本不入缓存，于是每帧都以冷路径重付一遍名单/模板成本。
+            //
+            // 只对“数字 + 常见读数字符”的白名单启用：标点/斜杠/括号等可能命中
+            // 无字母模板或片段（如 `~0{#}   /   07`、`==) · `），这些必须继续走原路径。
+            // tools/check_data.py 会拦住能匹配白名单输入的非恒等模板/片段/词条。
+            if (!HasAsciiLetter(text) && !HasChinese(text) && IsFastPassCharsOnly(text)) return text;
+
             string cached;
             if (TryGetCached(text, scope, out cached)) return cached;
 
@@ -377,7 +407,22 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
             // ① 不翻译名单：必须在最前面。这些文本应当永远保持游戏写入的原样，
             //    连"关闭翻译时的反向还原"都不该碰它们。
-            if (_exclusions.IsExcluded(text, scope)) return text;
+            //
+            //    唯一例外：NOInfantry 自绘 IMGUI（NOI:IMGUI）与它的 Core TMP
+            //    （大量控件名就叫通用的 Label）里，名单中的 line / Delta 是合法界面
+            //    标签（队形横队、小队呼号）。若该作用域显式登记了整条译文，则让它
+            //    覆盖全局名单；作用域本身被排除、或条目属于 KeptTerm 时仍保持原样。
+            //    只放行这两个明确的作用域，不改动其它界面与名单的既有语义。
+            if (_exclusions.IsExcluded(text, scope))
+            {
+                if (!_exclusions.IsScopeExcluded(scope) && !_exclusions.IsKeptTerm(text)
+                    && (scope == "NOI:IMGUI" || scope == "Label"))
+                {
+                    string scopedOverride = _table.LookupScoped(scope, text);
+                    if (scopedOverride != null) return KeepEdgeSpaces(text, scopedOverride);
+                }
+                return text;
+            }
 
             // ② 保持英文的术语（写在固定宽度槽位里的缩写）。
             if (_exclusions.IsKeptTerm(text)) return text;
@@ -606,7 +651,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             bool isForceScoped = _table.IsForceScoped(scope);
 
             // ---------------------------------------------------------- A 整串
-            string stripped = TokenPatterns.Tag.Replace(text, string.Empty);
+            string stripped = text.IndexOf('<') >= 0
+                ? TokenPatterns.Tag.Replace(text, string.Empty)
+                : text;
             string trimmed = stripped.Trim();
             string key = KeyScrubber.Scrub(trimmed).Trim();
 
@@ -1435,7 +1482,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         {
             original = null;
             if (string.IsNullOrEmpty(chinese)) return false;
-            string plain = TokenPatterns.Tag.Replace(chinese, string.Empty).Trim();
+            string plain = chinese.IndexOf('<') >= 0
+                ? TokenPatterns.Tag.Replace(chinese, string.Empty).Trim()
+                : chinese.Trim();
             if (plain.Length == 0) return false;
             return _table.TryReverse(plain, out original);
         }
@@ -1443,7 +1492,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// <summary>翻译关闭时的反向还原：把已显示的中文换回原文。</summary>
         private string Restore(string text)
         {
-            string stripped = TokenPatterns.Tag.Replace(text, string.Empty);
+            string stripped = text.IndexOf('<') >= 0
+                ? TokenPatterns.Tag.Replace(text, string.Empty)
+                : text;
             string cleaned = stripped.Trim();
             if (!HasChinese(cleaned)) return text;
 
@@ -1478,6 +1529,30 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 是否只由纯读数字符组成：数字、空格与常见数值符号（不含斜杠、括号等）。
+        /// 用于「无字母无汉字 ⇒ 可直接原样返回」的快路径；字符集必须与
+        /// tools/check_data.py 的 FAST_LETTERLESS_CHARS 保持一致。
+        /// </summary>
+        internal static bool IsFastPassCharsOnly(string s)
+        {
+            if (s == null) return false;
+            // ②c 会把 "12 . 7" 折回 "12.7"；带这种小数距标记的文本必须继续走原路径，
+            // 否则 Localize 的未命中返回值会从 "12.7" 变成原文（TMP 只认含中文结果，
+            // 但少数直接使用 Localize 返回值的模块本身依赖这次规范化）。
+            if (s.IndexOf(" .", StringComparison.Ordinal) >= 0) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if ((c >= '0' && c <= '9')
+                    || c == ' ' || c == '.' || c == ',' || c == '+' || c == '-'
+                    || c == '%' || c == '\u00B0' || c == '\u00D7' || c == ':')
+                    continue;
+                return false;
+            }
+            return true;
         }
 
         internal static bool IsMultiLine(string s)

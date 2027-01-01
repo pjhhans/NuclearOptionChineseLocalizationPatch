@@ -124,7 +124,7 @@ namespace NuclearOptionChineseLocalizationPatch.Hosting
             // 性能探针的时间基准与帧节奏（默认关；关闭时本调用立即返回，只剩一次静态布尔判断）。
             // 分配的逐帧采样与帧计数也在这一次调用里顺带完成 —— 请勿移到别处或改成条件调用，
             // 否则「B/帧」这个视角会失真。
-            PerfProbe.FrameTick(Time.realtimeSinceStartup);
+            if (PerfProbe.Enabled) PerfProbe.FrameTick(Time.realtimeSinceStartup);
             HandleHotkeys();
 
             // 滚动自愈：每帧只查 40 个登记过的文本组件，几百毫秒覆盖一遍，

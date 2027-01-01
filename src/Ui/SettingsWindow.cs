@@ -21,6 +21,9 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
     {
         internal static bool Visible { get; private set; }
 
+        /// <summary>F11 窗口自身绘制期间为 true；IMGUI 本地化补丁据此跳过本插件自己的界面。</summary>
+        internal static bool Drawing { get; private set; }
+
         internal static void Toggle()
         {
             Visible = !Visible;
@@ -108,12 +111,14 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             ResolveFont();
             Font previous = GUI.skin.font;
             if (_cjkFont != null) GUI.skin.font = _cjkFont;
+            Drawing = true;
             try
             {
                 _rect = GUI.Window(WindowId, _rect, DrawContents, "核选项 汉化 · 设置与诊断　　　F11 关闭");
             }
             finally
             {
+                Drawing = false;
                 GUI.skin.font = previous;
             }
         }
@@ -125,10 +130,8 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             GUILayout.BeginVertical();
 
             // ── 页签 ──
-            // 「大修 mod」曾经混在「调节」区里，和其它诊断开关挤在一起 ——
-            // 它其实是一类**功能开关**（决定要不要翻译某个第三方 mod），
-            // 与「调试日志」「性能探针」不是一回事，放一起会让人以为它也是排障用的。
-            // 现在单独成页，语义清楚：想开某个 mod 的汉化，就翻到这一页。
+            // 「适配 mod」曾经混在「调节」区里，和其它诊断开关挤在一起。
+            // 现在单独成页，显示每个独立 mod 词表的自动检测结果（不再提供手动开关）。
             GUILayout.BeginHorizontal();
             TabPage[] pages = TabPages;
             for (int i = 0; i < pages.Length; i++)
@@ -174,7 +177,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
         {
             /// <summary>操作与调节（翻译总开关、重载、扫描、诊断开关）。</summary>
             Main = 0,
-            /// <summary>大修 mod 的汉化开关 —— 单独成页。</summary>
+            /// <summary>适配 mod 的独立词表自动检测状态 —— 单独成页。</summary>
             Mods = 1,
             /// <summary>状态与最近命中 / 漏译。</summary>
             Diagnostics = 2,
@@ -190,7 +193,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
         {
             switch (page)
             {
-                case TabPage.Mods: return "大修 mod";
+                case TabPage.Mods: return "适配 mod";
                 case TabPage.Diagnostics: return "诊断";
                 default: return "操作";
             }
@@ -298,7 +301,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
 
             Row("数据目录", RuntimeStatus.DataDir);
 
-            Row("大修 mod", Core.LargeMods.Describe());
+            Row("适配 mod", Core.LargeMods.Describe());
         }
 
         private static void Row(string label, string value)
@@ -413,7 +416,7 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                     : "已关闭信息卡表格布局日志，设置已保存。");
             }
 
-            // 大修 mod 的开关不在这里 —— 它在独立的「大修 mod」页签（见 DrawLargeMods）。
+            // 适配 mod 的词表状态不在这里 —— 它在独立的「适配 mod」页签（见 DrawLargeMods）。
 
             // ---- 作用域探针（默认关）----
             // 用来查「某个大修 mod 的文本为什么没拿到它的作用域前缀」。
@@ -449,38 +452,97 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
                 PerfProbe.Reset();
                 Log.Info("性能探针统计已清零。");
             }
+
+            DrawUiFixes();
+        }
+
+        // ------------------------------------------------------------ 可选修复
+
+        /// <summary>
+        /// 「可选界面修复」：每项修复都是独立开关，切换即写回配置。
+        /// 控件条数恒定（固定 5 个 Toggle + 固定说明文字），不随开关状态增减控件，
+        /// 避免 Layout / Repaint 两趟不一致导致 GUILayout 窗口异常。
+        /// 大修 mod 的作用域兼容修复不在这里单列，跟随「大修 mod」页的汉化主开关。
+        /// </summary>
+        private static void DrawUiFixes()
+        {
+            GUILayout.Space(8);
+            GUILayout.Label("── 可选界面修复（每项独立开关）──");
+            GUILayout.Label("　只停用对应修整，不影响翻译词表；切换后写入配置，下次启动继续生效。");
+
+            Configuration.ModSettings settings = LocalizationPlugin.Settings;
+
+            DrawFixToggle("挂架下拉：宽度自适应 + 滚动条/滚轮（重开界面生效）",
+                UiMods.PylonDropdownPatches.Enabled, on =>
+                {
+                    UiMods.PylonDropdownPatches.Enabled = on;
+                    if (settings != null) settings.WidenWeaponDropdown.Value = on;
+                    Log.Info("可选修复「挂架下拉」已" + (on ? "开启" : "关闭") + "（设置已保存）。");
+                });
+
+            DrawFixToggle("武器信息卡：表格稳定 + 描述滚动（重开信息卡生效）",
+                UiMods.WeaponInfoCardPatches.Enabled, on =>
+                {
+                    UiMods.WeaponInfoCardPatches.Enabled = on;
+                    if (settings != null) settings.FixWeaponInfoCard.Value = on;
+                    Log.Info("可选修复「武器信息卡」已" + (on ? "开启" : "关闭") + "（设置已保存）。");
+                });
+
+            DrawFixToggle("Physical3D 威胁告警：屏幕边界回拉（新告警生效）",
+                UiMods.PhysicalThreatAnchorFix.Enabled, on =>
+                {
+                    UiMods.PhysicalThreatAnchorFix.Enabled = on;
+                    if (settings != null) settings.FixPhysicalThreatAnchor.Value = on;
+                    Log.Info("可选修复「威胁告警锚点」已" + (on ? "开启" : "关闭") + "（设置已保存）。");
+                });
+
+            DrawFixToggle("百科长描述：自适应滚动条 + 滚轮（重开百科生效）",
+                UiMods.EncyclopediaDescriptionPatches.Enabled, on =>
+                {
+                    UiMods.EncyclopediaDescriptionPatches.Enabled = on;
+                    if (settings != null) settings.EncyclopediaAutoScroll.Value = on;
+                    Log.Info("可选修复「百科描述滚动」已" + (on ? "开启" : "关闭") + "（设置已保存）。");
+                });
+
+            DrawFixToggle("挂载名称：居中换行 + 自适应字号（重开界面生效）",
+                UiMods.LoadoutLabelFitPatches.Enabled, on =>
+                {
+                    UiMods.LoadoutLabelFitPatches.Enabled = on;
+                    if (settings != null) settings.FitLoadoutLabels.Value = on;
+                    Log.Info("可选修复「挂载字号」已" + (on ? "开启" : "关闭") + "（设置已保存）。");
+                });
+        }
+
+        private static void DrawFixToggle(string label, bool current, Action<bool> apply)
+        {
+            bool next = GUILayout.Toggle(current, " " + label);
+            if (next != current)
+                apply(next);
         }
 
         // ------------------------------------------------------------ 大修 mod
 
         /// <summary>
-        /// 「大修 mod」开关区：每个已登记的大修 mod 一行 Toggle。
+        /// 「适配 mod」状态区：按实际加载的 mod 自动启用其独立词表，不再提供手动选择。
         ///
-        /// <para><b>默认全部关闭。</b>这类 mod 的汉化完成度还低 —— 字体错位
-        /// （自绘 HUD 的等宽格子按拉丁字宽算死，中文一字 1 em 塞不进去）、
-        /// 语义误译（同一英文在中英语境下含义不同，批量翻译难以逐条核准）。
-        /// 所以交给用户自己看过效果再决定，而不是默认塞给他。</para>
+        /// <para><b>只读展示。</b>检测到实际加载的 mod 就显示 [✓]（词表已自动载入），
+        /// 未检测到则显示 [  ]（词表不载入）。没有可点击的 Toggle，因此不会出现
+        /// “勾了却没生效”或“关闭后重启又自动打开”的歧义。</para>
         ///
-        /// <para><b>切换立即生效</b>（不需要重启）：改的是注册表里的
-        /// <c>LargeMod.Enabled</c>，随后触发一次词表重载 —— 关闭时它的专用词表文件
-        /// 整个不载入，屏幕上已有的该 mod 中文也会随重载还原成英文。</para>
-        ///
-        /// <para><b>控件条数恒定。</b>每个 mod 固定一行 Toggle + 一行状态说明，
-        /// 不按开关状态增减控件 —— 否则 Layout / Repaint 两趟条数不一致，
-        /// Unity 会抛 <c>GUILayout: Mismatched LayoutGroup</c> 把窗口画坏
-        /// （与本文件其它区块同一个坑）。</para>
+        /// <para><b>控件条数恒定。</b>每个 mod 固定一行状态 Label，不按检测结果增减控件；
+        /// Layout / Repaint 两趟条数一致，避免 Unity 抛
+        /// <c>GUILayout: Mismatched LayoutGroup</c>。</para>
         /// </summary>
         private static void DrawLargeMods()
         {
             Core.LargeMod[] mods = Core.LargeMods.All;
 
-            GUILayout.Label("── 大修 mod 汉化 ──");
-            GUILayout.Label("　这些 mod 的汉化完成度还低：字体可能错位、个别语义可能有误。看过效果再决定是否开启。");
-            GUILayout.Label("　关闭时它的词表整个不载入（不占内存、不占启动时间），界面上的相关文本保持英文。");
+            GUILayout.Label("── 适配 mod 词表（自动检测） ──");
+            GUILayout.Label("　按实际加载的 mod 自动启用对应词表，无需手动选择；未加载的 mod 其词表不载入。");
 
             if (mods.Length == 0)
             {
-                GUILayout.Label("　（未登记任何大修 mod）");
+                GUILayout.Label("　（未登记任何适配 mod）");
                 return;
             }
 
@@ -489,46 +551,13 @@ namespace NuclearOptionChineseLocalizationPatch.Ui
             for (int i = 0; i < mods.Length; i++)
             {
                 Core.LargeMod mod = mods[i];
-                if (!mod.Installed)
-                {
-                    // 没装就只给一行说明，不给 Toggle（点它也没有任何效果，徒增困惑）。
-                    // 但这一行恒存在（不按状态增减控件），保证 Layout/Repaint 条数一致。
-                    GUILayout.Label("　" + mod.DisplayName + "：未安装（无需设置）");
-                    continue;
-                }
-
-                bool on = GUILayout.Toggle(mod.Enabled, " 翻译 " + mod.DisplayName);
-                if (on != mod.Enabled)
-                {
-                    mod.Enabled = on;
-                    ApplyLargeModToggle(mod);
-                }
-
-                // 状态行：明确说出「现在载入了多少条」，让用户知道关掉到底省了什么。
-                GUILayout.Label(mod.Enabled
-                    ? "　　✓ 已开启（该 mod 的词条已载入，词表共 " + LocalizationPlugin.TableEntryCount + " 条）"
-                    : "　　○ 已关闭（词表共 " + LocalizationPlugin.TableEntryCount + " 条；开启后会增加它那部分）");
+                GUILayout.Label((mod.Installed ? "[✓] " : "[  ] ") + mod.DisplayName
+                    + (mod.Installed ? "：已检测到，词表已自动载入" : "：未检测到，词表不载入"));
             }
 
             GUILayout.Space(6);
-            GUILayout.Label("切换后自动重载词表，立即生效，不需要重启游戏。");
-        }
-
-        /// <summary>
-        /// 用户在窗口里切换大修 mod 开关后：写回配置项 + 重载词表（立即生效）。
-        ///
-        /// <para>重载是必需的：开关的真正作用点在**载入期**（关闭时专用词表文件不读），
-        /// 而不只是查询期的短路。只改标志不重载的话，关闭后那份词表仍驻留在内存里，
-        /// 且屏幕上已有的该 mod 中文不会还原。</para>
-        /// </summary>
-        private static void ApplyLargeModToggle(Core.LargeMod mod)
-        {
-            Configuration.ModSettings settings = LocalizationPlugin.Settings;
-            if (settings != null) settings.PersistLargeMod(mod);
-
-            Log.Info("大修 mod「" + mod.DisplayName + "」已" + (mod.Enabled ? "开启" : "关闭")
-                     + "，正在重载词表以立即生效。");
-            LocalizationPlugin.ReloadFromDisk();
+            GUILayout.Label("　当前词表共 " + LocalizationPlugin.TableEntryCount + " 条。");
+            GUILayout.Label("　启动/场景加载时自动检测；状态变化会自动重载词表，无需重启或手动操作。");
         }
 
         // ------------------------------------------------------------------ 诊断

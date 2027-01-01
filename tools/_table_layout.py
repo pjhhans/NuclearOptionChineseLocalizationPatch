@@ -75,6 +75,7 @@ BS_SCOPE_PREFIX = "BS:"
 # 运行时，没法共享常量；check_data 会把两边的集合比对一次，漏改会报错）。
 MOD_SCOPE_PREFIXES = {
     "boscali": BS_SCOPE_PREFIX,   # "BS:" —— Boscali Summer
+    "noinfantry": "NOI:",         # BattleSpace 自绘 IMGUI 的固定作用域；其余词条按目录归属
 }
 
 SCOPE_RE = re.compile(r"^\[(?=[^\]]*[A-Za-z])[^\]]{2,40}\]")
@@ -127,6 +128,8 @@ SCOPE_GROUPS = {
         "Sub", "Task family",
         # 2026-10-20 补录：OritasySS 电台面板（站名按 12 字符截断后送进来）
         "tx",
+        # 2026-12-31 补录：NOInfantry/BattleSpace 自绘 IMGUI 的独立作用域（见 ImGuiPatches）。
+        "NOI:IMGUI",
     ],
     # 第三方 mod（BoscaliSummer）的独立作用域。
     # 插件给 mod 自建 UI 对象的作用域名加了 `BS:` 前缀（见 PatchHelpers.ScopeOf），
@@ -167,12 +170,15 @@ SCOPE_GROUPS = {
         "UnitName",
         "Weapon", "WeaponStation1_ammo", "WeaponStation2_ammo",
         "WeaponStation3_ammo", "WeaponStation4_ammo", "weaponName", "WeaponText",
+        "WeaponStation1_name", "WeaponStation2_name", "WeaponStation3_name",
+        "WeaponStation4_name", "WeaponStation5_name", "WeaponStation6_name",
     ],
     "mission": [
         "CaptureText", "Mission Label", "MissionDescription",
         "MissionSubVersionTitle", "MissionTitle",
         "OBJ_Name", "OBJ_State", "ObjectiveInfo", "State", "TargetCode",
         "TargetUnit", "mission text", "missionEscalation", "missionTime",
+        "missionName", "missionDescription",
     ],
     "hud": [
         "AOA", "AP_CombinedOverlay", "Airspeed", "Altitude Label", "AngVelText",

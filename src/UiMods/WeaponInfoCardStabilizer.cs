@@ -100,6 +100,18 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             public float ScrollOffset;       // 当前滚动像素（内容顶端偏移）
             public Transform OrigDescParent; // desc 原生父级/锚定（Reset 归还用）
             public Vector2 OrigAnchorMin, OrigAnchorMax, OrigPivot, OrigPos, OrigSize;
+
+            // —— 描述 TMP/ContentSizeFitter 的原生表现（Reset 归还用）——
+            // FitDescription / PinDescriptionCentered / InstallDescScroll 会改写
+            // 换行、溢出、对齐与 fitter 模式；旧 ResetAll 只还原 Transform，
+            // 于是从有武器卡/纯信息卡切回图标型模块卡（或无状态的新卡片）时，
+            // 这些被我们改过的属性会残留，布局引擎算出的原生几何并不“原生”。
+            public bool DescNativeCaptured;
+            public bool DescHasFitter;
+            public ContentSizeFitter.FitMode DescFitH, DescFitV;
+            public bool DescWrap;
+            public TextOverflowModes DescOverflow;
+            public TextAlignmentOptions DescAlignment;
         }
 
         private static readonly HashSet<int> _pinnedInstances = new HashSet<int>();
@@ -107,6 +119,17 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         private static readonly HashSet<int> _widthDrift = new HashSet<int>(); // 宽度漂移告警（每实例一次）
         private static int _degenerateFrames;
         private static int _screenW, _screenH;
+
+        /// <summary>
+        /// 记录「上一张显示的是图标型模块卡」的菜单实例。图标型模块卡不驻留
+        /// InstState、也不参与钉死，因此无法走 <c>cur.NoWeapon != nowNoWeapon</c>
+        /// 的模式切换分支；但它被替换成纯信息/武器卡时，DisplayInfo 刚切了
+        /// active 状态与文本，LayoutGroup 还没重排。若此时直接取 desc 快照，
+        /// 会把模块卡的旧矩形（尤其 Y/H/锚点）当成新卡的钉死几何。
+        /// </summary>
+        private static readonly ConditionalWeakTable<object, object> AfterIconOnly =
+            new ConditionalWeakTable<object, object>();
+        private static readonly object AfterIconOnlyMarker = new object();
 
         internal static void Stabilize(object instance)
         {
@@ -131,14 +154,6 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 ? t.rectTransform
                 : null;
 
-            // —— 同帧先读快照（此刻三者都还是布局引擎给出的完好几何） ——
-            RectPin? img = RectGeom.Snapshot(imageArea);
-            RectPin? inf = RectGeom.Snapshot(infoArea);
-            RectPin? des = RectGeom.Snapshot(desc);
-            bool imgValid = img.HasValue && img.Value.W >= 1f;
-            bool infValid = inf.HasValue && imgValid && inf.Value.X >= img.Value.X + img.Value.W - 5f; // 参数须在图片右侧
-            bool desBase = des.HasValue && des.Value.W >= 1f;
-            bool desValid = desBase && imgValid && des.Value.X >= img.Value.X + img.Value.W - 5f;
             // 「有没有武器」要看图片区/参数区是否真的激活，不能用这一帧的 rect 宽度反推：
             // DisplayInfo 切回武器时先 SetActive(true)，LayoutGroup 要下一帧才把宽度从 0 排回来。
             // 旧逻辑此时把 imgValid=false 当成「无武器」，沿用了无武器状态的全宽居中描述，
@@ -153,10 +168,38 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
             bool noWeaponNow = !imageOpen;
             if (iconOnlyModule)
             {
+                AfterIconOnly.Remove(instance);
+                AfterIconOnly.Add(instance, AfterIconOnlyMarker);
                 if (_pinnedInstances.Contains(id) || _instStates.ContainsKey(id))
+                {
                     ResetAll(instance);
+                    // 刚撤掉滚动视图/钉死几何：让 LayoutGroup 立刻按图标型模块卡的
+                    // 原生布局重排，避免这一帧仍按上一张卡的几何显示。
+                    Canvas.ForceUpdateCanvases();
+                }
                 return;
             }
+
+            // 从「图标型模块卡」切到纯信息/武器卡：布局引擎此刻还没重排，先强制
+            // 排一次，再读取描述/图片/参数区的快照。此前只修了「已钉实例」的
+            // 无武器↔有武器切换，图标型模块卡没有状态可检测，于是旧矩形被
+            // PinDescriptionCentered/InstallDescScroll 钉死；实机表现就是从
+            // 有图无数值的模块卡切到纯信息（机体简介）时内容错位。
+            if (AfterIconOnly.TryGetValue(instance, out _))
+            {
+                AfterIconOnly.Remove(instance);
+                Canvas.ForceUpdateCanvases();
+                Diagnostics.Log.InfoCard("[信息卡] 图标型模块卡之后切换卡片：已强制刷新布局再取几何快照");
+            }
+
+            // —— 同帧先读快照（此刻三者都还是布局引擎给出的完好几何） ——
+            RectPin? img = RectGeom.Snapshot(imageArea);
+            RectPin? inf = RectGeom.Snapshot(infoArea);
+            RectPin? des = RectGeom.Snapshot(desc);
+            bool imgValid = img.HasValue && img.Value.W >= 1f;
+            bool infValid = inf.HasValue && imgValid && inf.Value.X >= img.Value.X + img.Value.W - 5f; // 参数须在图片右侧
+            bool desBase = des.HasValue && des.Value.W >= 1f;
+            bool desValid = desBase && imgValid && des.Value.X >= img.Value.X + img.Value.W - 5f;
 
             if (!_pinnedInstances.Contains(id))
             {
@@ -167,14 +210,15 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                     if (!desBase)
                         return;
                     var st0 = new InstState { NoWeapon = true };
-                    st0.NativeDescLeftWorld = RectGeom.LeftWorldX(desc);
-                    st0.Pins["description"] = des.Value;
-                    RectGeom.DetachFromLayout(desc);
-                    _pinnedInstances.Add(id);
-                    _instStates[id] = st0;
-                    _degenerateFrames = 0;
-                    PinDescriptionCentered(st0, desc);
-                    InstallDescScroll(id, desc);
+                st0.NativeDescLeftWorld = RectGeom.LeftWorldX(desc);
+                st0.Pins["description"] = des.Value;
+                RectGeom.DetachFromLayout(desc);
+                _pinnedInstances.Add(id);
+                _instStates[id] = st0;
+                CaptureDescNative(st0, desc);
+                _degenerateFrames = 0;
+                PinDescriptionCentered(st0, desc);
+                InstallDescScroll(id, desc);
                     Diagnostics.Log.Info("[信息卡·钉死] 实例 " + id + "（无武器，描述居中全宽）");
                     return;
                 }
@@ -216,6 +260,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                         WeaponInfoCardTable.Geom.Remove(k);
                 }
                 _instStates[id] = st;
+                CaptureDescNative(st, desc);
                 _degenerateFrames = 0;
 
                 ArrangeStatCells(st, instance, id);
@@ -299,7 +344,11 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 {
                     if (st.DescComp == null)
                         st.DescComp = desc.GetComponent<TMP_Text>();
-                    string curText = st.DescComp != null ? st.DescComp.text : null;
+                    // 直接读底层字段：公开 text getter 带有防回写还原逻辑（每帧会做中文
+                    // 扫描与反查），而这里只做引用比较，不需要英文原文。
+                    string curText = st.DescComp != null
+                        ? (Patching.PatchHelpers.Read(st.DescComp) ?? st.DescComp.text)
+                        : null;
                     int iconId = 0;
                     if (WeaponInfoCardPatches._weaponImageField?.GetValue(instance) is Image iconNow
                         && iconNow.sprite != null)
@@ -870,6 +919,7 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 foreach (StatCell c in st.Cells)
                     c.Rt.anchoredPosition = c.Orig; // 归还原位
                 TearDownScroll(st, descRt); // 描述归还原生父级/锚定，销毁视口与滚动条
+                RestoreDescNative(st, descRt);
                 _instStates.Remove(id);
             }
             // 表格几何保留（按实例冻结，跨 无武器↔有武器 模式抖动重钉不丢；实例销毁由
@@ -884,6 +934,51 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 WeaponInfoCardPatches._infoAreaField?.GetValue(instance)));
             if (descRt != null)
                 RectGeom.UndetachFromLayout(descRt);
+        }
+
+        /// <summary>记录描述控件被我们修改前的原生换行/对齐/溢出/fitter 模式。</summary>
+        private static void CaptureDescNative(InstState st, RectTransform desc)
+        {
+            if (st == null || st.DescNativeCaptured || desc == null)
+                return;
+            TMP_Text t = desc.GetComponent<TMP_Text>();
+            if (t == null) return;
+            st.DescNativeCaptured = true;
+            st.DescWrap = t.enableWordWrapping;
+            st.DescOverflow = t.overflowMode;
+            st.DescAlignment = t.alignment;
+            ContentSizeFitter fitter = desc.GetComponent<ContentSizeFitter>();
+            if (fitter != null)
+            {
+                st.DescHasFitter = true;
+                st.DescFitH = fitter.horizontalFit;
+                st.DescFitV = fitter.verticalFit;
+            }
+        }
+
+        /// <summary>
+        /// 把描述控件恢复到被稳定器改写前的表现。必须在 ResetAll 里调用，
+        /// 否则切到不钉死的图标型模块卡或下一次无状态重钉时，会继承上一张卡的
+        /// Top 对齐 / 禁 fitter 状态，导致原生布局算出的矩形本身就不对。
+        /// </summary>
+        private static void RestoreDescNative(InstState st, RectTransform desc)
+        {
+            if (st == null || !st.DescNativeCaptured || desc == null)
+                return;
+            TMP_Text t = desc.GetComponent<TMP_Text>();
+            if (t != null)
+            {
+                t.enableWordWrapping = st.DescWrap;
+                t.overflowMode = st.DescOverflow;
+                t.alignment = st.DescAlignment;
+            }
+            if (!st.DescHasFitter) return;
+            ContentSizeFitter fitter = desc.GetComponent<ContentSizeFitter>();
+            if (fitter != null)
+            {
+                fitter.horizontalFit = st.DescFitH;
+                fitter.verticalFit = st.DescFitV;
+            }
         }
     }
 }

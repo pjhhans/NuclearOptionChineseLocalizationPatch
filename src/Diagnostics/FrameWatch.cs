@@ -59,12 +59,14 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
         /// <summary>计时起点。永远返回真实值 —— 本探针默认开启，不能返回 0 当哨兵。</summary>
         internal static long Begin()
         {
-            return Stopwatch.GetTimestamp();
+            // 24 条预算用尽后不再有任何日志产出，计时本身也一并停掉。
+            return _done ? 0L : Stopwatch.GetTimestamp();
         }
 
         /// <summary>计时终点。同一帧内多次调用取最大值。</summary>
         internal static void End(Job job, long start)
         {
+            if (start == 0L) return;
             double ms = (Stopwatch.GetTimestamp() - start) * MsPerTick;
             int i = (int)job;
             if (ms > JobMs[i]) JobMs[i] = ms;

@@ -107,17 +107,16 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             if (!_timingSeen.Add(key)) return;
             _timingUsed++;
 
-            // ★ 把注册表里每个 mod 的 Enabled / Installed / Active 全打出来。
+            // ★ 把注册表里每个 mod 的 Installed / Active 全打出来（现在自动启用，两者等价）。
             //   「父链有根节点 + ModOf=null」只剩两种可能：
-            //   ① 前缀没匹配上（判据问题） ② 匹配上了但 Active=false（开关/检测问题）。
+            //   ① 前缀没匹配上（判据问题） ② 匹配上了但 Active=false（未检测到加载）。
             //   不带这组数值，就只能靠猜 —— 前面已经因此绕了四轮。
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < Core.LargeMods.All.Length; i++)
             {
                 Core.LargeMod m = Core.LargeMods.All[i];
                 if (sb.Length > 0) sb.Append(' ');
-                sb.Append(m.Id).Append("[En=").Append(m.Enabled ? '1' : '0')
-                  .Append(",In=").Append(m.Installed ? '1' : '0')
+                sb.Append(m.Id).Append("[In=").Append(m.Installed ? '1' : '0')
                   .Append(",Ac=").Append(m.Active ? '1' : '0').Append(']');
                 sb.Append("(前缀=").Append(string.Join("/", m.RootNamePrefixes ?? new string[0])).Append(')');
             }

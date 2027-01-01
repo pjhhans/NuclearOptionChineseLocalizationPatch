@@ -95,6 +95,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         {
             result = line;
             if (string.IsNullOrEmpty(line)) return false;
+            // 所有规则源串都含 ASCII 字母；纯数字/符号与已译好的纯中文行不可能命中。
+            // 该函数在 BS:HUD 每条缓存命中的结果上也会调用，早退能省掉 44 次 IndexOf。
+            if (!TextLocalizer.HasAsciiLetter(line)) return false;
 
             string s = line;
             for (int i = 0; i < Rules.GetLength(0); i++)

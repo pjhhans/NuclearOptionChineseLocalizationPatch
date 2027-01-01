@@ -94,20 +94,24 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                     }
                 }
 
-                var sb = new System.Text.StringBuilder();
-                sb.AppendFormat("[挂架下拉·Show] 列表 {0:F0}px，标签 {1:F0}px，条目文本 {2} 个",
-                    popupRt.rect.width, firstLabel.rectTransform.rect.width, texts.Length);
-                int shown = 0;
-                for (int i = 0; i < texts.Length && shown < 3; i++)
+                // 诊断串会逐项读 .text / 字体并做多次字符串拼接；Verbose 关闭时整段跳过。
+                if (Diagnostics.Log.Verbose)
                 {
-                    TMP_Text t = texts[i];
-                    if (string.IsNullOrEmpty(t.text)) continue;
-                    sb.AppendFormat(" | #{0} \"{1}\" 字号{2:F1} 自适应{3} 字体{4}",
-                        shown, t.text, t.fontSize, t.enableAutoSizing,
-                        t.font != null ? t.font.name : "null");
-                    shown++;
+                    var sb = new System.Text.StringBuilder();
+                    sb.AppendFormat("[挂架下拉·Show] 列表 {0:F0}px，标签 {1:F0}px，条目文本 {2} 个",
+                        popupRt.rect.width, firstLabel.rectTransform.rect.width, texts.Length);
+                    int shown = 0;
+                    for (int i = 0; i < texts.Length && shown < 3; i++)
+                    {
+                        TMP_Text t = texts[i];
+                        if (string.IsNullOrEmpty(t.text)) continue;
+                        sb.AppendFormat(" | #{0} \"{1}\" 字号{2:F1} 自适应{3} 字体{4}",
+                            shown, t.text, t.fontSize, t.enableAutoSizing,
+                            t.font != null ? t.font.name : "null");
+                        shown++;
+                    }
+                    Diagnostics.Log.Debug(sb.ToString());
                 }
-                Diagnostics.Log.Debug(sb.ToString());
 
                 // ---- 加宽 ----
                 float required = DropdownGeom.MeasureMaxOptionWidth(__instance)

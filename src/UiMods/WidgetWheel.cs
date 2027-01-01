@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace NuclearOptionChineseLocalizationPatch.UiMods
@@ -18,6 +19,14 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
         private static bool _inputOk = true;
 
         /// <summary>
+        /// 滚动视图的 Canvas 在打开期间不会变化；旧实现每次轮询都
+        /// GetComponentInParent&lt;Canvas&gt; 沿父链查找。按 RectTransform 缓存，
+        /// 仅在首次或 Canvas 被销毁时重新查找。
+        /// </summary>
+        private static readonly ConditionalWeakTable<RectTransform, Canvas> CanvasCache =
+            new ConditionalWeakTable<RectTransform, Canvas>();
+
+        /// <summary>
         /// 指针落在 <paramref name="rect"/> 内时返回滚轮方向：<c>+1</c>=向上滚、
         /// <c>-1</c>=向下滚、<c>0</c>=无输入或指针在控件之外。
         /// 指针不在控件上时恒返回 0 —— 保证不劫持其它 UI 的滚动。
@@ -28,7 +37,16 @@ namespace NuclearOptionChineseLocalizationPatch.UiMods
                 return 0;
             try
             {
-                var canvas = rect.GetComponentInParent<Canvas>();
+                Canvas canvas;
+                if (!CanvasCache.TryGetValue(rect, out canvas) || canvas == null)
+                {
+                    canvas = rect.GetComponentInParent<Canvas>();
+                    if (canvas != null)
+                    {
+                        CanvasCache.Remove(rect);
+                        CanvasCache.Add(rect, canvas);
+                    }
+                }
                 var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
                     ? canvas.worldCamera
                     : null;

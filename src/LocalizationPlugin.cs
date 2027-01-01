@@ -27,7 +27,7 @@ namespace NuclearOptionChineseLocalizationPatch
     {
         internal const string Guid = "com.nuclearoption.zhcn.localization";
         internal const string PluginName = "Nuclear Option Chinese Localization Patch";
-    internal const string PluginVersion = "2.5.9";
+        internal const string PluginVersion = "3.0.1";
 
         // ------------------------------------------------------------------
         // 数据一律挂在静态属性上。
@@ -48,7 +48,7 @@ namespace NuclearOptionChineseLocalizationPatch
         /// <summary>不打开窗口、直接热重载词表的热键。默认未设置。</summary>
         internal static KeyCode ReloadKey { get; private set; }
 
-        private Harmony _harmony;
+        private static Harmony _harmony;
 
         private void Awake()
         {
@@ -60,7 +60,7 @@ namespace NuclearOptionChineseLocalizationPatch
             Log.Runtime = Settings.RuntimeLogging.Value;
             Log.Verbose = Settings.VerboseLogging.Value;
             Log.InfoCardLayout = Settings.InfoCardLayoutLog.Value;
-            Settings.ApplyLargeMods();
+            Settings.RefreshInstalledMods();
             Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
 
             Table = new LocalizationTable();
@@ -73,6 +73,8 @@ namespace NuclearOptionChineseLocalizationPatch
             UiMods.PylonDropdownPatches.Enabled = Settings.WidenWeaponDropdown.Value;
             UiMods.WeaponInfoCardPatches.Enabled = Settings.FixWeaponInfoCard.Value;
             UiMods.PhysicalThreatAnchorFix.Enabled = Settings.FixPhysicalThreatAnchor.Value;
+            UiMods.EncyclopediaDescriptionPatches.Enabled = Settings.EncyclopediaAutoScroll.Value;
+            UiMods.LoadoutLabelFitPatches.Enabled = Settings.FitLoadoutLabels.Value;
 
             RuntimeStatus.DataDir = PluginPaths.BaseDir;
             // 兜底扫描默认关闭（0）：补丁路径已覆盖绝大多数文本，周期性全内存枚举
@@ -128,9 +130,9 @@ namespace NuclearOptionChineseLocalizationPatch
                 return;
             }
 
-            // 大修 mod 的「装没装 / 开没开」必须在读词表**之前**确定 —— 加载器据此决定
-            // 是否载入该 mod 的专用数据文件（bs.json 之类）。
-            Settings.ApplyLargeMods();
+            // 各适配 mod 的「是否实际加载」必须在读词表**之前**确定 —— 加载器据此决定
+            // 是否载入该 mod 的独立目录（如 data/mods/boscali、data/mods/noinfantry）。
+            Settings.RefreshInstalledMods();
             Diagnostics.ScopeProbe.Enabled = Settings.ScopeProbe.Value;
             Log.InfoCardLayout = Settings.InfoCardLayoutLog.Value;
             Log.Runtime = Settings.RuntimeLogging.Value;
@@ -155,6 +157,10 @@ namespace NuclearOptionChineseLocalizationPatch
 
             RuntimeStatus.LastReloadDetail = initial ? "启动载入成功" : "热重载成功";
 
+            // 检测状态变化/手动重载会走热重载：此时补装外部补丁（启动时在
+            // ApplyPatches 里装；对应 mod 未加载时 TryInstall 不做任何事）。
+            if (_harmony != null) Patching.BoscaliHudSourcePatch.TryInstall(_harmony);
+
             // 字体图集预热：把词表里用到的汉字分批灌进 TMP 动态图集。
             // 不预热的话，某个字**第一次**要显示时才会现场光栅化 + 上传纹理，
             // 一批新字集中出现（菜单展开）就是几百毫秒的停顿（2026-12-14 实机）。
@@ -165,17 +171,10 @@ namespace NuclearOptionChineseLocalizationPatch
                 $"模板指纹 {Table.TemplateFingerprintCount} 条（回落匹配用）；" +
                 $"排除名单 scopes {Exclusions.ScopeCount} / terms {Exclusions.TermCount} / texts {Exclusions.TextCount}" +
                 (initial ? "" : "（热重载）"));
-            Log.Info("大修 mod：" + Core.LargeMods.Describe()
-                     + (Core.LargeMods.AnyActive ? "" : "（全部不生效 —— 与未装本插件的大修 mod 词条等价）"));
-
-            // 装了却没开，必须单独说一句：否则用户会以为「装了汉化，BS 界面还是英文」是插件坏了。
-            string disabled = Core.LargeMods.DisabledButInstalled();
-            if (disabled.Length > 0)
-            {
-                Log.Info("提示：检测到 " + disabled + "，但它的汉化**默认关闭**"
-                         + "（该 mod 的汉化完成度还低，存在字体错位与语义误译）。"
-                         + "需要时按 F11 →「大修 mod」区开启，或改配置 [LargeMods]。");
-            }
+            // 没有任何适配 mod 时整行省略：保持默认启动日志简洁，也不让未加载的
+            // mod 每次启动都占据一行「未检测到」。F11 的状态页仍会显示。
+            if (Core.LargeMods.AnyInstalled)
+                Log.Info("适配 mod（按实际加载自动启用）：" + Core.LargeMods.Describe());
         }
 
         /// <summary>热重载入口，供逐帧宿主的（可选）直接热键调用。</summary>
@@ -939,6 +938,15 @@ namespace NuclearOptionChineseLocalizationPatch
             RuntimeStatus.LastScene = scene.name;
             RuntimeStatus.SceneLoads++;
             Log.Info($"场景已加载：{scene.name}。");
+            // 本插件可能早于其它插件完成 Awake；首个场景加载时 BepInEx 插件表与程序集
+            // 都已完整，再检测一次。若此前漏判了某个 mod，立即重载词表补上其独立目录。
+            if (Settings != null && Settings.RefreshInstalledMods())
+            {
+                Log.Info("检测到适配 mod 的实际加载状态变化，正在重载词表。");
+                ReloadData(initial: false);
+            }
+            Patching.BoscaliHudSourcePatch.TryInstall(_harmony);
+            Patching.ImGuiPatches.TryInstall(_harmony);
             // 强制重建：这是宿主最主要的复活点，不能被防抖挡掉。
             Hosting.PluginHost.Ensure(force: true);
             Hosting.PluginHost.ResetScanBackoff();
@@ -970,6 +978,10 @@ namespace NuclearOptionChineseLocalizationPatch
                     Log.Warn($"补丁 {type.Name} 安装失败：{ex.Message}");
                 }
             }
+            // BS 的 HudBus.Notice 在外部程序集里，不能用编译期 Attribute 静态挂接；
+            // 这里按类型名反射安装，首次加载尚未看到 BS 程序集时会在场景加载时重试。
+            Patching.BoscaliHudSourcePatch.TryInstall(_harmony);
+            Patching.ImGuiPatches.TryInstall(_harmony);
             Log.Info($"Harmony 补丁：{ok} 个类安装成功，{failed} 个失败。");
         }
 

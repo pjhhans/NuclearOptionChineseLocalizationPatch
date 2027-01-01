@@ -51,20 +51,36 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
         internal bool Recording { get; set; } = false;
 
         private const int RecentCapacity = 12;
-        private readonly Queue<string> _recent = new Queue<string>(RecentCapacity);
-
+        private struct RecentEntry
+        {
+            internal string Fragment;
+            internal string Scope;
+        }
         /// <summary>
-        /// 环里现有的键（**未截断**全量 key）。截断展示在 <see cref="SnapshotRecent"/> 做，
-        /// 去重必须按全量比 —— 否则 52 字符之后才不同的两条长文本会互相顶掉。
+        /// 环里存 (片段, 作用域) 而不是预拼接的完整 key：默认 Recording=false 时
+        /// 只依赖环形缓冲，旧实现在每次未命中前都会分配 "[" + scope + "]" + fragment。
+        /// 去重按原语义比较 scope 与 fragment，不再为展示键付出每帧分配。
         /// </summary>
-        private readonly HashSet<string> _recentKeys = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Queue<RecentEntry> _recent = new Queue<RecentEntry>(RecentCapacity);
+
+        private bool RecentContains(string fragment, string scope)
+        {
+            foreach (RecentEntry e in _recent)
+                if (string.Equals(e.Fragment, fragment, StringComparison.Ordinal)
+                    && string.Equals(e.Scope, scope, StringComparison.Ordinal)) return true;
+            return false;
+        }
 
         /// <summary>最近 N 条漏译片段，最新的在最前。窗口诊断区用。</summary>
         internal string[] SnapshotRecent()
         {
             var result = new string[_recent.Count];
             int i = 0;
-            foreach (string s in _recent) result[i++] = s.Length <= 52 ? s : s.Substring(0, 52) + "…";
+            foreach (RecentEntry e in _recent)
+            {
+                string key = string.IsNullOrEmpty(e.Scope) ? e.Fragment : "[" + e.Scope + "]" + e.Fragment;
+                result[i++] = key.Length <= 52 ? key : key.Substring(0, 52) + "…";
+            }
             return result;
         }
 
@@ -76,10 +92,9 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             // 在其后才跑；假阳性在记录时就已写下（2026-12-15 复测：BS:HUD 的 78 条里
             // 大部分是 NET   SOLO / STORES 5 STN / NAV   AGRAPOL 等规则已覆盖的完整行）。
             // 在记录侧滤掉，避免「界面已经中文、missing.json 却还在」的噪声。
-            if (scope == Core.LargeMods.BoscaliSummer.HudScope
+            if (Core.LargeMods.BoscaliSummer.Active
+                && scope == Core.LargeMods.BoscaliSummer.HudScope
                 && Core.HudLineTranslator.TryTranslate(fragment, out string _)) return;
-
-            string key = string.IsNullOrEmpty(scope) ? fragment : "[" + scope + "]" + fragment;
 
             // ★ 环形缓冲先去重、再过滤读数，然后才入环（2026-10-30 实机：F11「最近漏译」
             //   被逐帧刷新的文本刷屏 —— HUD 每帧 set_text 的漏译片段每帧都 Record 一次，
@@ -90,15 +105,15 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             //      只能按形状拦 —— 与落盘清单共用 ReadoutOnly，环上额外加 ValueUnit/
             //      PrefixedReadout 两个数值形状。环本来就是给人眼扫缺口用的，
             //      把"永远补不出译文"的形状放进来只会掩埋真缺口。
-            if (!_recentKeys.Contains(key) && !IsReadoutForRecent(fragment))
+            if (!RecentContains(fragment, scope) && !IsReadoutForRecent(fragment))
             {
-                if (_recent.Count >= RecentCapacity) _recentKeys.Remove(_recent.Dequeue());
-                _recent.Enqueue(key);
-                _recentKeys.Add(key);
+                if (_recent.Count >= RecentCapacity) _recent.Dequeue();
+                _recent.Enqueue(new RecentEntry { Fragment = fragment, Scope = scope });
             }
 
             if (!Recording) return;
             if (IsReadout(fragment)) return;      // 纯读数永远补不出译文，不进清单
+            string key = string.IsNullOrEmpty(scope) ? fragment : "[" + scope + "]" + fragment;
             if (_fragments.Add(key)) _dirty = true;
         }
 
@@ -143,7 +158,6 @@ namespace NuclearOptionChineseLocalizationPatch.Diagnostics
             _fragments.Clear();
             _longTexts.Clear();
             _recent.Clear();
-            _recentKeys.Clear();
             _dirty = true;
         }
 

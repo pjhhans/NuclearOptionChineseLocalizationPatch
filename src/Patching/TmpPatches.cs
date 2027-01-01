@@ -39,17 +39,22 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         [HarmonyPrefix]
         internal static void TextSetterPrefix(TMP_Text __instance, ref string value)
         {
-            DiagnoseRing("text.setter", __instance, value);
+            if (Diagnostics.ScopeProbe.Enabled) DiagnoseRing("text.setter", __instance, value);
             string original = value;
             string translated;
             // 慢翻译诊断：No-alloc 时间戳。Stopwatch.StartNew() 会每次 set_text 分配一个对象，
             // 这是 2026-12-14 为查卡顿加的，属于热路径上只有诊断用途的分配，已去掉。
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            // RuntimeLogging 关闭时 Log.Info 本来就会被丢弃，因此连时间戳也不取。
+            bool slowDiag = Diagnostics.Log.Runtime || Diagnostics.Log.StartupPhase;
+            long started = slowDiag ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             bool hit = PatchHelpers.TryLocalize(value, __instance, out translated);
-            long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
-                             / System.Diagnostics.Stopwatch.Frequency;
             if (hit) value = translated;
-            ReportSlowTranslate("text.setter", original, elapsedMs, hit);
+            if (slowDiag)
+            {
+                long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
+                                 / System.Diagnostics.Stopwatch.Frequency;
+                ReportSlowTranslate("text.setter", original, elapsedMs, hit);
+            }
         }
 
         /// <summary>
@@ -71,15 +76,19 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         [HarmonyPrefix]
         internal static void SetTextPrefix(TMP_Text __instance, ref string sourceText)
         {
-            DiagnoseRing("SetText(string)", __instance, sourceText);
+            if (Diagnostics.ScopeProbe.Enabled) DiagnoseRing("SetText(string)", __instance, sourceText);
             string original = sourceText;
             string translated;
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool slowDiag = Diagnostics.Log.Runtime || Diagnostics.Log.StartupPhase;
+            long started = slowDiag ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             bool hit = PatchHelpers.TryLocalize(sourceText, __instance, out translated);
-            long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
-                             / System.Diagnostics.Stopwatch.Frequency;
             if (hit) sourceText = translated;
-            ReportSlowTranslate("SetText", original, elapsedMs, hit);
+            if (slowDiag)
+            {
+                long elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000
+                                 / System.Diagnostics.Stopwatch.Frequency;
+                ReportSlowTranslate("SetText", original, elapsedMs, hit);
+            }
         }
 
         /// <summary>
@@ -111,8 +120,11 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             typeof(float), typeof(float), typeof(float), typeof(float)
         })]
         [HarmonyPostfix]
-        internal static void SetTextNumericPostfix(TMP_Text __instance)
+        internal static void SetTextNumericPostfix(TMP_Text __instance, string sourceText)
         {
+            // 格式串本身没有任何字母时（"{0}%" / "{0:0.0}"），结果只是一串数字/符号，
+            // 不可能译出中文。此前每条这样的 HUD 读数都要读一次 tmp.text 再走全流水线。
+            if (string.IsNullOrEmpty(sourceText) || !Core.TextLocalizer.HasAsciiLetter(sourceText)) return;
             PatchHelpers.LocalizeFormattedSetText(__instance);
         }
 
@@ -222,6 +234,11 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         [HarmonyPrefix]
         internal static void SetCharArrayPrefix(TMP_Text __instance, ref char[] sourceText, ref int start, ref int length)
         {
+            // BS 未加载 / 未开启时直接放过：SetCharArray 是通用接口，下面那条
+            // 「未命中就登记下一帧重试」只对大修 mod 的延迟挂载有意义，不能在没有
+            // 大修 mod 时给普通 TMP 不断排队，也不该跑 BS 的归属判定。
+            if (!Core.LargeMods.AnyActive) return;
+
             if (sourceText == null || length <= 0 || length > MaxHudWord) return;
             if (start < 0 || start + length > sourceText.Length) return;
 
@@ -330,7 +347,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         [HarmonyPrefix]
         internal static void FontSizeSetterPrefix(TMP_Text __instance, float value)
         {
-            if (_sizeGuard) return;
+            if (_sizeGuard || !Core.LargeMods.AnyActive) return;
             IntendedSizes.GetOrCreateValue(__instance).Value = value;
         }
 

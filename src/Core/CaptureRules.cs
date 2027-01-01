@@ -49,10 +49,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         /// </summary>
         private static string Bra(string s)
         {
-            if (s.Length < 5 || s[0] != 'B' || s[1] != 'R' || s[2] != 'A' || s[3] != ' ')
-                return null;
+            string braPart, tail;
+            if (!TrySplitBraTail(s, out braPart, out tail)) return null;
 
-            string[] parts = s.Substring(4).Split(new[] { ", " }, StringSplitOptions.None);
+            string[] parts = braPart.Substring(4).Split(new[] { ", " }, StringSplitOptions.None);
             if (parts.Length < 2) return null;
 
             var sb = new StringBuilder(s.Length + 8);
@@ -78,13 +78,46 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             return sb.ToString();
         }
 
+        /// <summary>
+        /// 把「<c>BRA …</c> + 可能的尾随文本」拆成 BRA 字段与尾部。
+        ///
+        /// <para><b>为什么需要拆分。</b>台词模板常把 <c>&lt;bra&gt;</c> 与 <c>&lt;type&gt;</c>
+        /// 一起交给一个 <c>{*}</c> 捕获（例如 <c>Skywatch, bandit, &lt;bra&gt;, &lt;type&gt;</c>），
+        /// 于是捕获段长成 <c>BRA 011, 13 KILOMETRES, 300 METRES, FLANKING, CI-22 CRICKET</c>。
+        /// BRA 自身也含多个「逗号 + 空格」，不能靠简单切分判断尾部。本方法按固定字段数识别：
+        /// 方位、距离、高度，可选态势（hot/flanking/beaming/cold），其后就是其它文本。</para>
+        ///
+        /// <para>输入大小写不敏感 —— 默认 HUD 会把整行转成大写，而源数据与 `<c>Bra.cs</c>`
+        /// 生成本身使用小写单位与态势词。</para>
+        /// </summary>
+        internal static bool TrySplitBraTail(string s, out string braPart, out string tail)
+        {
+            braPart = null;
+            tail = null;
+            if (s == null || s.Length < 5) return false;
+            if (string.Compare(s, 0, "BRA ", 0, 4, StringComparison.OrdinalIgnoreCase) != 0) return false;
+
+            string[] parts = s.Substring(4).Split(new[] { ", " }, StringSplitOptions.None);
+            if (parts.Length < 2) return false;
+
+            int take;
+            if (parts.Length >= 5) take = 4;
+            else if (parts.Length == 4) take = IsAspectWord(parts[3].Trim()) ? 4 : 3;
+            else take = parts.Length;
+
+            braPart = "BRA " + string.Join(", ", parts, 0, take);
+            if (take < parts.Length)
+                tail = string.Join(", ", parts, take, parts.Length - take);
+            return true;
+        }
+
         /// <summary>「N kilometres」→「N 公里」；纯数字（英制海里）原样保留；其它一律放弃。</summary>
         private static string Measure(string text, string unit)
         {
             if (EndsWithWord(text, "kilometres") || EndsWithWord(text, "kilometers"))
-                return TrimWord(text, text.EndsWith("kilometres", StringComparison.Ordinal) ? "kilometres" : "kilometers") + " " + unit;
+                return TrimWord(text, text.EndsWith("kilometers", StringComparison.OrdinalIgnoreCase) ? "kilometers" : "kilometres") + " " + unit;
             if (EndsWithWord(text, "metres") || EndsWithWord(text, "meters"))
-                return TrimWord(text, text.EndsWith("metres", StringComparison.Ordinal) ? "metres" : "meters") + " " + unit;
+                return TrimWord(text, text.EndsWith("meters", StringComparison.OrdinalIgnoreCase) ? "meters" : "metres") + " " + unit;
 
             string t = text.Trim();
             for (int i = 0; i < t.Length; i++)
@@ -97,7 +130,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         private static bool EndsWithWord(string text, string word)
         {
             if (text.Length <= word.Length) return false;
-            if (string.CompareOrdinal(text, text.Length - word.Length, word, 0, word.Length) != 0) return false;
+            if (string.Compare(text, text.Length - word.Length, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
             return text[text.Length - word.Length - 1] == ' ';
         }
 
@@ -108,7 +141,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
         private static string Aspect(string word)
         {
-            switch (word)
+            switch (word.ToLowerInvariant())
             {
                 case "hot": return "迎头";
                 case "flanking": return "侧向";
@@ -118,12 +151,18 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             }
         }
 
+        private static bool IsAspectWord(string word)
+        {
+            string lower = word.ToLowerInvariant();
+            return lower == "hot" || lower == "flanking" || lower == "beaming" || lower == "cold";
+        }
+
         /// <summary><c>three o'clock</c> / <c>12 o'clock</c> → <c>3 点方向</c>。</summary>
         private static string Clock(string s)
         {
             const string suffix = " o'clock";
             if (s.Length <= suffix.Length) return null;
-            if (string.CompareOrdinal(s, s.Length - suffix.Length, suffix, 0, suffix.Length) != 0) return null;
+            if (string.Compare(s, s.Length - suffix.Length, suffix, 0, suffix.Length, StringComparison.OrdinalIgnoreCase) != 0) return null;
 
             string word = s.Substring(0, s.Length - suffix.Length).Trim();
             string number = ClockNumber(word);
@@ -132,7 +171,7 @@ namespace NuclearOptionChineseLocalizationPatch.Core
 
         private static string ClockNumber(string word)
         {
-            switch (word)
+            switch (word.ToLowerInvariant())
             {
                 case "twelve": return "12";
                 case "one": return "1";
@@ -161,17 +200,18 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         {
             const string head = "Runway ";
             if (s.Length <= head.Length) return null;
-            if (string.CompareOrdinal(s, 0, head, 0, head.Length) != 0) return null;
+            if (string.Compare(s, 0, head, 0, head.Length, StringComparison.OrdinalIgnoreCase) != 0) return null;
 
             string rest = s.Substring(head.Length).Trim();
             if (rest.Length == 0 || rest.Length > 3) return null;
             for (int i = 0; i < rest.Length; i++)
             {
                 char c = rest[i];
-                bool ok = (c >= '0' && c <= '9') || (i == rest.Length - 1 && (c == 'L' || c == 'R' || c == 'C'));
+                char u = char.ToUpperInvariant(c);
+                bool ok = (c >= '0' && c <= '9') || (i == rest.Length - 1 && (u == 'L' || u == 'R' || u == 'C'));
                 if (!ok) return null;
             }
-            return rest + " 号跑道";
+            return rest.ToUpperInvariant() + " 号跑道";
         }
 
         /// <summary>

@@ -30,9 +30,61 @@ namespace NuclearOptionChineseLocalizationPatch.Core
         private readonly HashSet<string> _terms =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// 名单首字符索引（大小写不敏感）。前缀读数规则与术语+分隔符规则都要
+        /// 「以某条名单项开头」；旧实现每次未命中都线性扫 78 / 25 条。
+        /// 首字符不同必然不可能命中，因此按首字符分桶不改变任何判定。
+        /// </summary>
+        private readonly Dictionary<char, string[]> _textsByFirstChar =
+            new Dictionary<char, string[]>();
+        private readonly Dictionary<char, string[]> _termsByFirstChar =
+            new Dictionary<char, string[]>();
+
+        private int _minTextLength = int.MaxValue;
+        private int _minTermLength = int.MaxValue;
+
         internal int ScopeCount => _scopes.Count;
         internal int TextCount => _texts.Count;
         internal int TermCount => _terms.Count;
+
+        private static Dictionary<char, string[]> IndexByFirstChar(HashSet<string> source)
+        {
+            Dictionary<char, List<string>> bucket = new Dictionary<char, List<string>>();
+            foreach (string s in source)
+            {
+                if (string.IsNullOrEmpty(s)) continue;
+                char key = char.ToUpperInvariant(s[0]);
+                List<string> list;
+                if (!bucket.TryGetValue(key, out list))
+                {
+                    list = new List<string>();
+                    bucket[key] = list;
+                }
+                list.Add(s);
+            }
+
+            Dictionary<char, string[]> result = new Dictionary<char, string[]>(bucket.Count);
+            foreach (KeyValuePair<char, List<string>> kv in bucket) result[kv.Key] = kv.Value.ToArray();
+            return result;
+        }
+
+        /// <summary>重建首字符索引与最短长度；每次名单文件载入后调用一次。</summary>
+        private void RebuildIndexes()
+        {
+            _minTextLength = int.MaxValue;
+            _minTermLength = int.MaxValue;
+            foreach (string s in _texts)
+                if (s.Length > 0 && s.Length < _minTextLength) _minTextLength = s.Length;
+            foreach (string s in _terms)
+                if (s.Length > 0 && s.Length < _minTermLength) _minTermLength = s.Length;
+
+            _textsByFirstChar.Clear();
+            foreach (KeyValuePair<char, string[]> kv in IndexByFirstChar(_texts))
+                _textsByFirstChar[kv.Key] = kv.Value;
+            _termsByFirstChar.Clear();
+            foreach (KeyValuePair<char, string[]> kv in IndexByFirstChar(_terms))
+                _termsByFirstChar[kv.Key] = kv.Value;
+        }
 
         /// <summary>从文件重新载入。可重复调用（热重载用），会先清空现有名单。</summary>
         internal void LoadFile(string path)
@@ -57,6 +109,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             _scopes.Clear();
             _texts.Clear();
             _terms.Clear();
+            _textsByFirstChar.Clear();
+            _termsByFirstChar.Clear();
             try
             {
                 var dto = Newtonsoft.Json.JsonConvert.DeserializeObject<ExclusionDto>(json);
@@ -68,6 +122,10 @@ namespace NuclearOptionChineseLocalizationPatch.Core
             catch (Exception ex)
             {
                 Diagnostics.Log.Warn("exclusions.json 解析失败，按空名单继续：" + ex.Message);
+            }
+            finally
+            {
+                RebuildIndexes();
             }
         }
 
@@ -129,15 +187,23 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 //   因为走的是"刻意排除"，日志与清单里都看不出任何异常。
                 //   现在只认「数字（可带符号）+ 最多 4 字符的短单位」，`A 155mm slug …`
                 //   这种后面跟词句的整句会正常进入翻译流程。
-                foreach (string candidate in _texts)
+                // 前缀 + 空格 + 读数才可能命中。空名单或最短名单项都不允许时直接退出。
+                string[] prefixCandidates;
+                if (trimmed.Length > _minTextLength + 1
+                    && trimmed.IndexOf(' ') >= 0
+                    && _textsByFirstChar.TryGetValue(char.ToUpperInvariant(trimmed[0]), out prefixCandidates))
                 {
-                    if (trimmed.Length <= candidate.Length + 1) continue;
-                    if (trimmed[candidate.Length] != ' ') continue;
-                    if (string.Compare(trimmed, 0, candidate, 0, candidate.Length,
-                                       StringComparison.OrdinalIgnoreCase) != 0) continue;
+                    for (int i = 0; i < prefixCandidates.Length; i++)
+                    {
+                        string candidate = prefixCandidates[i];
+                        if (trimmed.Length <= candidate.Length + 1) continue;
+                        if (trimmed[candidate.Length] != ' ') continue;
+                        if (string.Compare(trimmed, 0, candidate, 0, candidate.Length,
+                                           StringComparison.OrdinalIgnoreCase) != 0) continue;
 
-                    string rest = trimmed.Substring(candidate.Length + 1).TrimStart();
-                    if (rest.Length > 0 && TokenPatterns.ReadoutTail.IsMatch(rest)) return true;
+                        string rest = trimmed.Substring(candidate.Length + 1).TrimStart();
+                        if (rest.Length > 0 && TokenPatterns.ReadoutTail.IsMatch(rest)) return true;
+                    }
                 }
                 return false;
             }
@@ -167,7 +233,8 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 if (string.IsNullOrEmpty(text) || _terms.Count == 0) return false;
 
                 string t = StripScopePrefix(text);
-                t = TokenPatterns.Tag.Replace(t, string.Empty).Trim();
+                if (t.IndexOf('<') >= 0) t = TokenPatterns.Tag.Replace(t, string.Empty);
+                t = t.Trim();
                 if (t.Length == 0) return false;
 
                 if (_terms.Contains(t)) return true;
@@ -191,8 +258,17 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                 //   两条都是**整条不翻译**：结果里没有中文，也不进漏译清单，从界面到日志都看不出异常。
                 //   现在只认真正的读数形状：纯数字/纯符号，或「数字 + 紧跟其后的短单位」
                 //   （5.2、+1.9、40 km、12kJ）。
-                foreach (string term in _terms)
+                string[] terms;
+                if (t.Length <= _minTermLength
+                    || (t.IndexOf(' ') < 0 && t.IndexOf(':') < 0 && t.IndexOf('=') < 0)
+                    || !_termsByFirstChar.TryGetValue(char.ToUpperInvariant(t[0]), out terms))
                 {
+                    return false;
+                }
+
+                for (int i = 0; i < terms.Length; i++)
+                {
+                    string term = terms[i];
                     int len = term.Length;
                     if (t.Length <= len) continue;
                     if (string.Compare(t, 0, term, 0, len,
@@ -205,8 +281,9 @@ namespace NuclearOptionChineseLocalizationPatch.Core
                     if (rest.Length == 0) return true;
 
                     bool hasDigit = false, hasLetter = false;
-                    foreach (char c in rest)
+                    for (int j = 0; j < rest.Length; j++)
                     {
+                        char c = rest[j];
                         if (c >= '0' && c <= '9') hasDigit = true;
                         else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) hasLetter = true;
                     }

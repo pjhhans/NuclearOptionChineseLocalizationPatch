@@ -103,7 +103,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 没拿到前缀：记下「判定当时」的父节点与当时的父链命中深度。
             // 这条与 TryLocalize 里的探针互补 —— 后者看的是「最终结果」，
             // 这条看的是「做判定的那一刻树长什么样」，用来区分「判据错」与「时机错」。
-            if (Diagnostics.ScopeProbe.Enabled)
+            if (Diagnostics.ScopeProbe.Enabled && Core.LargeMods.AnyActiveRootNode)
             {
                 Transform pt = comp != null ? comp.transform : null;
                 int hit = FindModRootDepth(pt);
@@ -186,7 +186,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// </summary>
         private static LargeMod ModOf(Component comp)
         {
-            if (comp == null || !ModScopeEnabled) return null;
+            if (comp == null || !ModScopeEnabled || !Core.LargeMods.AnyActiveRootNode) return null;
             Transform t = comp.transform;
             if (t == null) return null;
 
@@ -376,6 +376,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// </summary>
         private static int FindModRootDepth(Transform t)
         {
+            if (!Core.LargeMods.AnyActiveRootNode) return -1;
             Transform cur = t;
             for (int depth = 0; depth < Diagnostics.ScopeProbe.ChainDepth && cur != null; depth++, cur = cur.parent)
             {
@@ -444,7 +445,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// </summary>
         private static string ConsoleScopeOf(Component comp)
         {
-            if (comp == null || !ModScopeEnabled) return null;
+            if (comp == null || !ModScopeEnabled || !Core.LargeMods.AnyActiveConsoleNode) return null;
             Transform t = comp.transform;
             if (t == null) return null;
 
@@ -552,7 +553,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
         /// </summary>
         internal static string HudWordScopeOf(Component comp)
         {
-            if (comp == null || !ModScopeEnabled) return null;
+            if (comp == null || !ModScopeEnabled || !Core.LargeMods.AnyActiveHudWordNode) return null;
             Transform t = comp.transform;
             if (t == null) return null;
 
@@ -715,6 +716,26 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             var localizer = LocalizationPlugin.Localizer;
             if (localizer == null) return false;
 
+            // 纯数字/符号读数：没有 ASCII 字母也没有汉字，不可能翻译出中文。
+            // 覆盖所有补丁入口（text setter / SetText / ParseInputText / OnEnable），
+            // 在作用域推断（每次读 gameObject.name 都会分配托管串）之前直接放过。
+            // 已含汉字且无 ASCII 字母的单行文本通常就是我们上一次写回的译文，
+            // 不再进入模板/名单/作用域查询，避免下游 ParseInputText 等再次走全流水线。
+            bool hasAscii = Core.TextLocalizer.HasAsciiLetter(original);
+            if (!hasAscii)
+            {
+                bool hasChinese = Core.TextLocalizer.HasChinese(original);
+                if (!hasChinese)
+                {
+                    // 仅纯读数字符走快路径；带斜杠/括号等的无字母文本可能命中模板或片段。
+                    if (Core.TextLocalizer.IsFastPassCharsOnly(original)) return false;
+                }
+                else if (localizer.Enabled && !Core.TextLocalizer.IsMultiLine(original))
+                {
+                    return false;
+                }
+            }
+
             // 「作用域推断」段（性能探针，默认关）：每次潜在翻译一次，含原生 name 编组。
             long probeScope = Diagnostics.PerfProbe.Begin();
             string scope = ScopeOf(comp);
@@ -727,7 +748,9 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             // 它们的 GameObject 名就叫 "HUD"，ScopeOf 直接给出 BS:HUD，因此
             // hudScope 为 null。只认 hudScope 会让 HudLineTranslator 永远进不去
             // （2026-12-15 实机：BS:HUD 仍记 209 条漏译，全是这些前缀动画行）。
-            bool isHudLine = hudScope != null || string.Equals(scope, HudScopeName, StringComparison.Ordinal);
+            bool isHudLine = hudScope != null
+                || (Core.LargeMods.BoscaliSummer.Active
+                    && string.Equals(scope, HudScopeName, StringComparison.Ordinal));
             Diagnostics.PerfProbe.End(Diagnostics.PerfProbe.Seg.ScopeOf, probeScope);
 
             // 作用域探针（默认关）：留一条「本该属于某个大修 mod、却没拿到它的前缀」的取证记录。
@@ -739,7 +762,7 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             //   现在改成「只要装了 mod 就记」，并把每条判定链路的实况都打出来：
             //   ModOf 返回值 / 总开关 / 父链最深层命中 / 原始 scope。
             //   宁可日志多一些，也不要再出现「看起来该记却没记」的黑洞。
-            if (Diagnostics.ScopeProbe.Enabled && Core.LargeMods.AnyActive)
+            if (Diagnostics.ScopeProbe.Enabled && Core.LargeMods.AnyActiveRootNode)
             {
                 LargeMod probeMod = ModOf(comp);
                 Diagnostics.ScopeProbe.NoteWithVerdict(
@@ -809,6 +832,60 @@ namespace NuclearOptionChineseLocalizationPatch.Patching
             if (Diagnostics.ScopeProbe.Enabled) ProbeHoldScope(scope, original, translated);
             return true;
         }
+
+        /// <summary>
+        /// IMGUI 文本入口。`GUI.Label` 没有 GameObject / Component，无法走
+        /// <see cref="TryLocalize(string, Component, out string)"/> 的作用域推断，
+        /// 因此由补丁层显式传入固定的 <c>NOI:IMGUI</c> 作用域。
+        ///
+        /// <para>BattleSpace 的 HUD、命令菜单、控制条与野战界面全部用
+        /// <c>GUI.Label</c> 自绘。它们不是 TMP，现有的 TMP / 旧版 UI.Text 钩子
+        /// 碰不到；本入口只负责把文案送进同一条本地化流水线，不改动任何布局参数。</para>
+        ///
+        /// <para>翻译关闭时直接返回原文，让 mod 每帧写入的英文自然显示出来；
+        /// 只有结果确实含中文才替换，避免英文原地改写造成抖动。</para>
+        /// </summary>
+        internal static bool TryLocalizeImGui(string original, bool allowSingleChar, out string translated)
+        {
+            translated = original;
+            if (string.IsNullOrEmpty(original)) return false;
+            // IMGUI 补丁只为 BattleSpace/NOInfantry 的自绘界面服务；未加载 NOInfantry 时
+            // 不碰其它插件的 IMGUI 文本，也不让全局词表误改它们的界面。
+            if (!Core.LargeMods.NoInfantry.Active) return false;
+            // 纯数字/纯中文标签（数字读数、已译结果、单字符符号）无需再进流水线；
+            // 带斜杠/括号等无字母文本仍可能命中模板或片段，不能一律挡掉。
+            if (!Core.TextLocalizer.HasAsciiLetter(original))
+            {
+                if (Core.TextLocalizer.HasChinese(original)
+                    || Core.TextLocalizer.IsFastPassCharsOnly(original)) return false;
+            }
+            // 单字符 IMGUI 文本基本都是按键帽（E/N/G/W…）或罗盘刻度字母。
+            // 按键帽必须保留原字母；只有调用方明确识别为“罗盘刻度”时才放行单字符译文。
+            if (!allowSingleChar)
+            {
+                int first = 0, last = original.Length - 1;
+                while (first <= last && char.IsWhiteSpace(original[first])) first++;
+                while (last >= first && char.IsWhiteSpace(original[last])) last--;
+                if (last - first + 1 <= 1) return false;
+            }
+            try
+            {
+                var localizer = LocalizationPlugin.Localizer;
+                if (localizer == null || !localizer.Enabled) return false;
+                string result = localizer.Localize(original, ImGuiScope);
+                if (result == original || !Core.TextLocalizer.HasChinese(result)) return false;
+                translated = result;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Debug("IMGUI 文本翻译失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>BattleSpace 自绘 IMGUI 的固定作用域；与 TMP 的 GameObject 作用域分开。</summary>
+        internal const string ImGuiScope = "NOI:IMGUI";
 
         /// <summary>
         /// 若这段文本被翻成了「按住」，把作用域名记下来。
