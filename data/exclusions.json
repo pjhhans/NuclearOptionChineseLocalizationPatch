@@ -3,6 +3,7 @@
   "scopes": [
     "PlayerName",
     "PlayerFunds",
+    "FactionFunds",
     "ControllerNameLabel",
     "cpuFrame",
     "gpuFrame",
@@ -98,7 +99,22 @@
     "COIN_2",
     "GS25",
     "Super",
-    "OAS"
+    "OAS",
+    "{new_line}",
+    "{player_name}.ID",
+    "{faction}",
+    "{platform_name}",
+    "text line 2 line",
+    "VeryLongAndVeryCoolAppName",
+    "'key' was not found in dictionary at loadMessage line 1 at loadMessage line 2 at loadMessage line 3",
+    "LABEL HERE",
+    "New Text New Text",
+    "Single Player rrr",
+    "asd",
+    "A long username of a friend",
+    "A long username of a friend FS-12",
+    "A long username FS-12",
+    "IndexNotFoundException - 'key' was not found in dictionary\n  at loadMessage line 1\n  at loadMessage line 2\n  at loadMessage line 3"
   ],
   "terms": [
     "TrackIR",
